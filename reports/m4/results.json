@@ -44,7 +44,7 @@
   "resnet18_ssl4eo": 77.5
  },
  "note": "written from results.json of the first run (that run predates save_run)",
- "analysis_code_version": "dda14d4-dirty",
+ "analysis_code_version": "e3c7f7c-dirty",
  "n_items": 184,
  "n_burnt": 130,
  "fold_sizes": {

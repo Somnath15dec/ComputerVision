@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 
 from stubble.config import Config
 from stubble.m4.dataset import chip_rgb
-from stubble.m4.experiments import LEARNED, METHODS, METRICS
+from stubble.m4.experiments import LEARNED, METHODS
 
 NAMES = {"always_burnt": "always burnt (trivial)", "rule": "a) M2.1 rule (flag = burnt)",
          "logreg": "b) logistic regression, 4 features", "rf": "b) random forest, 4 features",
@@ -96,7 +96,10 @@ def figures(df: pd.DataFrame, chips: np.ndarray, best: str, out: Path) -> dict[s
 
 SHORT = {"rule": "rule", "logreg": "logreg", "rf": "RF", "cnn": "CNN",
          "resnet18_ssl4eo": "ResNet18"}
-CMP = ("f1", "roc_auc", "pr_auc", "bal_acc")
+CMP = ("roc_auc", "bal_acc", "pr_auc", "f1")
+LEAD = ["roc_auc", "bal_acc", "pr_auc", "f1", "precision", "recall"]
+LEAD_NAMES = {"roc_auc": "ROC-AUC", "bal_acc": "balanced acc.", "pr_auc": "PR-AUC",
+              "f1": "F1", "precision": "precision", "recall": "recall"}
 CMP_NAMES = {"f1": "F1", "roc_auc": "ROC-AUC", "pr_auc": "PR-AUC", "bal_acc": "balanced acc."}
 
 
@@ -121,21 +124,20 @@ def verdict(r: dict[str, Any]) -> tuple[str, str]:
                   else "not higher on any metric")
                + f" and lower on the rest (folds where (d) is better: {folds}). The small "
                "CNN is no better. With ~180 noisy labels this is a valid result: the deep "
-               "models do not learn more than four indices already carry.")
+               "models add nothing measurable over four spectral indices.")
     learned = [m for m in ("logreg", "rf", "cnn", "resnet18_ssl4eo") if m in s]
     beat_rule = {m: _higher(s, m, "rule") for m in learned}
-    rule_txt = ("**No learned model beats the M2.1 rule** on mean F1, ROC-AUC or PR-AUC; "
-                "only balanced accuracy is higher for "
-                + (", ".join(SHORT[m] for m, h in beat_rule.items() if "bal_acc" in h)
-                   or "none")
-                + ", by a margin well inside the fold spread. And the rule itself has a lower "
-                f"F1 ({s['rule']['f1_mean']:.3f}) than predicting burnt for everything "
-                f"({s['always_burnt']['f1_mean']:.3f}); its edge shows only in ROC-AUC "
-                f"({s['rule']['roc_auc_mean']:.2f}) and balanced accuracy "
-                f"({s['rule']['bal_acc_mean']:.2f}). No method separates burnt from not-burnt "
-                "well *as this labeller labels them* (best mean ROC-AUC "
-                f"{max(v['roc_auc_mean'] for v in s.values()):.2f}; the deep models are "
-                "near 0.5).")
+    bal_up = [SHORT[m] for m, h in beat_rule.items() if "bal_acc" in h]
+    rule_txt = (f"**No learned model beats the M2.1 rule on ROC-AUC** (rule "
+                f"{s['rule']['roc_auc_mean']:.2f}; logreg {s['logreg']['roc_auc_mean']:.2f}, "
+                f"RF {s['rf']['roc_auc_mean']:.2f}, CNN {s['cnn']['roc_auc_mean']:.2f}, "
+                f"ResNet18 {s['resnet18_ssl4eo']['roc_auc_mean']:.2f}). On balanced accuracy "
+                f"(rule {s['rule']['bal_acc_mean']:.2f}) "
+                + (f"{' and '.join(bal_up)} {'is' if len(bal_up) == 1 else 'are'} slightly "
+                   "higher, well inside the fold spread" if bal_up else "none is higher")
+                + ". Every method is weak at separating burnt from not-burnt *as this labeller "
+                "labels them*; the deep models are close to chance (ROC-AUC about 0.5, "
+                "balanced accuracy 0.50-0.53).")
     if any(set(h) >= {"f1", "roc_auc", "pr_auc"} for h in beat_rule.values()):
         rule_txt = ("At least one learned model beats the M2.1 rule on F1, ROC-AUC and PR-AUC: "
                     + ", ".join(SHORT[m] for m, h in beat_rule.items()
@@ -157,6 +159,29 @@ def write_report(cfg: Config, r: dict[str, Any], df: pd.DataFrame, chips: np.nda
     a("# M4: field-level burn classification (labels v1)\n")
     a("> Research prototype, decision support only. Labels are one labeller's reading of the "
       "imagery (no field visits); every number below is an estimate on ~180 items.\n")
+    p_burnt = r["n_burnt"] / r["n_items"]
+    a("## Findings\n")
+    a("Headline metrics are **ROC-AUC** (threshold-free) and **balanced accuracy** (mean of the "
+      "burnt and not-burnt recall); both are 0.5 for a method that cannot separate the "
+      "classes, whatever the class mix. F1, precision and recall for burnt follow.\n")
+    a(f"- {rtxt}")
+    a(f"- {vtxt}")
+    a(f"- **F1 is misleading here.** {p_burnt:.0%} of the items are labelled burnt, so "
+      "predicting burnt for everything scores F1 = 2p / (1 + p) = "
+      f"{2 * p_burnt / (1 + p_burnt):.2f} with no skill at all (ROC-AUC 0.5, balanced "
+      f"accuracy 0.5). The rule's F1 ({s['rule']['f1_mean']:.2f}) is below that, and the "
+      "learned models' F1 (0.68-0.71) is lower still because they flag fewer items.")
+    a(f"- **The labelling threshold moved.** In the blind r3 re-test, "
+      f"{rt['confusion_final_to_retest'].get('not_burnt', {}).get('burnt', 0)} of "
+      f"{sum(rt['confusion_final_to_retest'].get('not_burnt', {}).values())} items "
+      "finally labelled not burnt became burnt, against "
+      f"{rt['confusion_final_to_retest'].get('burnt', {}).get('not_burnt', 0)} in the other "
+      "direction (kappa "
+      f"{rt['kappa']:.2f} [{rt['kappa_ci95_bootstrap'][0]:.2f}, "
+      f"{rt['kappa_ci95_bootstrap'][1]:.2f}]). Random noise would move items both ways; a "
+      "one-way shift means the labeller's threshold for calling a field burnt drifted lower "
+      "over the sessions (the same direction as the r1/r2 review changes). The labels are a "
+      "moving target, which caps any measurable model skill.\n")
     a("## 1. Labels v1 and the r3 re-test\n")
     a(f"r3: {rt['n']} random first-showing items re-labelled blind (seed 20251201, same display "
       f"with chart + ΔNBR, 4 s speed bump), compared with their final labels after r1/r2.\n")
@@ -182,12 +207,6 @@ def write_report(cfg: Config, r: dict[str, Any], df: pd.DataFrame, chips: np.nda
       f"{meta['counts']}. The final labels are the primary labels (chart-on); r3 rows are "
       "stored but never replace them.\n")
 
-    a("## Findings\n")
-    a(f"- {vtxt}")
-    a(f"- {rtxt}")
-    a(f"- Label stability caps all of this: r3 re-test kappa {rt['kappa']:.2f} "
-      f"[{rt['kappa_ci95_bootstrap'][0]:.2f}, {rt['kappa_ci95_bootstrap'][1]:.2f}], "
-      "with re-labels drifting toward burnt.\n")
     a("## 2. Data and folds\n")
     a(f"- {r['n_items']} items ({r['n_burnt']} burnt) after excluding unsure; "
       f"{len(r['dropped_no_chip'])} dropped for having no usable post view within 20 days "
@@ -211,22 +230,24 @@ def write_report(cfg: Config, r: dict[str, Any], df: pd.DataFrame, chips: np.nda
     a("")
 
     a("## 3. Results (mean ± std over the 5 spatial folds)\n")
-    a("| method | F1 | precision | recall | ROC-AUC | PR-AUC | balanced acc. |\n"
-      "|---|---|---|---|---|---|---|")
+    a("| method | " + " | ".join(LEAD_NAMES[k] for k in LEAD) + " |\n|---|"
+      + "---|" * len(LEAD))
     for m in METHODS:
         if m in s:
-            a(f"| {NAMES[m]} | " + " | ".join(_ms(s[m], k) for k in METRICS) + " |")
-    a("\nBurnt is the positive class and about 70 % of the items, so F1 for burnt is high even "
-      "for the trivial \"always burnt\" row (its ROC-AUC is 0.5 and its PR-AUC is just the "
-      "burnt share). Balanced accuracy and ROC-AUC are the fairer comparison.\n")
+            a(f"| {NAMES[m]} | " + " | ".join(_ms(s[m], k) for k in LEAD) + " |")
+    a("\nROC-AUC and balanced accuracy lead because burnt is the positive class and "
+      f"{p_burnt:.0%} of the items: the trivial \"always burnt\" row gets F1 "
+      f"{s['always_burnt']['f1_mean']:.2f} from prevalence alone (precision = the burnt share, "
+      "recall = 1), while its ROC-AUC and balanced accuracy are 0.5 and its PR-AUC is just "
+      "the burnt share.\n")
     a(f"**Verdict.** {vtxt}\n")
     a(f"{rtxt}\n")
     pf = r["paired_fold_differences"]
     a("Paired per-fold differences (mean; folds where the first is better):\n")
-    a("| comparison | F1 | ROC-AUC | PR-AUC | balanced acc. |\n|---|---|---|---|---|")
+    a("| comparison | ROC-AUC | balanced acc. | PR-AUC | F1 |\n|---|---|---|---|---|")
     for k, v in pf.items():
         a(f"| {k} | " + " | ".join(f"{v[m]['mean']:+.3f} ({v[m]['folds_a_better']}/5)"
-                                   for m in ("f1", "roc_auc", "pr_auc", "bal_acc")) + " |")
+                                   for m in CMP) + " |")
     a("\nDesign-weighted pooled out-of-fold precision / recall / F1 "
       "(`subset_inclusion_weight`):\n")
     a("| method | precision | recall | F1 |\n|---|---|---|---|")
@@ -239,7 +260,8 @@ def write_report(cfg: Config, r: dict[str, Any], df: pd.DataFrame, chips: np.nda
     a(f"Percentile bootstrap over items: {nb['headline']} resamples for the all-items row, "
       f"{nb['subsets']} for every breakdown row (the section 3 table is fold mean ± std, no "
       "bootstrap).\n")
-    a(f"Best learned model by mean ROC-AUC: **{NAMES[best]}**. Cells: F1 / ROC-AUC.\n")
+    a(f"Best learned model by mean ROC-AUC: **{NAMES[best]}**. Cells: ROC-AUC / balanced "
+      "accuracy.\n")
     show = ["rule", "logreg", "rf", "cnn", "resnet18_ssl4eo"]
     for split, title in (("all", "All items"), ("region", "Headline: west vs east"),
                          ("region_x_strip", "Supplement: region x strip length"),
@@ -253,7 +275,7 @@ def write_report(cfg: Config, r: dict[str, Any], df: pd.DataFrame, chips: np.nda
         a("|---|---|" + "---|" * len(show))
         for x in rows:
             a(f"| {x['subset']} | {x['n']} ({x['n_burnt']}) | " + " | ".join(
-                f"{_ci(x['methods'][m]['f1'])} / {_ci(x['methods'][m]['roc_auc'])}"
+                f"{_ci(x['methods'][m]['roc_auc'])} / {_ci(x['methods'][m]['bal_acc'])}"
                 for m in show) + " |")
         a("")
     a("Columns: a) rule; b) logreg, RF; c) CNN; d) ResNet18. West/long has few "
@@ -268,7 +290,25 @@ def write_report(cfg: Config, r: dict[str, Any], df: pd.DataFrame, chips: np.nda
       + ", ".join(f"{e['group']} {e['sample_id']} (p={e['p']})" for e in fx["examples"])
       + ".\n")
 
-    a("## 6. Limitations\n")
+    a("## 6. Threats to validity\n")
+    a("The labels were made with the rule's own signals. On every first showing the labelling "
+      "tool drew the NBR / albedo / NDVI chart at the crosshair and the ΔNBR row, the same "
+      "quantities the M2.1 rule thresholds and the four hand-crafted features measure. A "
+      "label is therefore partly a reading of the rule's inputs, not an independent "
+      "observation of fire. This favours (a) and (b) over the CNN and ResNet, which see raw "
+      "reflectance; it can make the rule look better than it is (agreement with the rule's "
+      "own evidence is not accuracy); and it means no result here can show that any method "
+      "detects burning on the ground. The chart-on vs chart-off check (20 pairs, McNemar p = "
+      "0.289) is too small to rule this out. Two further threats compound it: the labelling "
+      "threshold drifted toward burnt between sessions (r3: 10 of 15 vs 1), and the chip "
+      "window for flagged items is the rule's own burn window, so the burn appears where "
+      "the rule saw it. An independent check needs a second labeller (the session is "
+      "built with the same display, `stubble label --review --labeller labeller2`; future "
+      "work, ideally with a chart-off arm), or field observations. Public field labels "
+      "for Punjab exist (Walker et al. 2022, 3 206 "
+      "GPS-surveyed fields, 2018-2019) but are withheld as personal data under the "
+      "original IRB (`EXTERNAL_LABELS_CHECK.md`).\n")
+    a("## 7. Limitations\n")
     a("- **Label noise dominates.** Self-agreement kappa ~0.2-0.3 (repeats, r3) caps any "
       "measurable model skill; a model that disagrees with the labeller may be right.")
     a("- **Chart-on labels.** The primary labels were made with the NBR/albedo chart and the "

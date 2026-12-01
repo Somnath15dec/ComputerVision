@@ -1,7 +1,8 @@
 """Build reports/final/Stubble_Burn_Audit_PPT.pptx from the report figures.
 
 Needs ``python-pptx`` (not a pipeline dependency): ``pip install python-pptx==1.0.2``.
-Every number on the slides comes from the generated reports (M2, M2.1, M3 review r2, M5-lite).
+Every number on the slides comes from the generated reports (M2, M2.1, M3 review r2, M4,
+M5-lite).
 Run from the repository root: ``python scripts/make_slides.py [LIVE_URL]``
 (the live URL defaults to the deployed app).
 """
@@ -318,6 +319,69 @@ bullets(s, Inches(0.6), Inches(5.3), Inches(12.2), Inches(1.6), [
     "every area figure stays an unvalidated estimate.",
 ], 16)
 
+# M4 method ---------------------------------------------------------------------------------
+s = new("M4: field-level classifiers on frozen labels", "M4 method")
+bullets(s, Inches(0.6), Inches(1.6), Inches(7.4), Inches(5.3), [
+    "r3 blind re-test of 40 items first: agreement 70 %, κ 0.30 [0.02, 0.56]. "
+    "10 of 15 not burnt became burnt vs 1 the other way: the labelling threshold drifted. "
+    "Labels then frozen as labels v1.",
+    "Per item: 32 × 32 px (320 m) chip at the crosshair, pre + post composites of B2 B3 B4 "
+    "B8 B11 B12 and dNBR (13 channels); 184 items, 130 burnt.",
+    "Same 5 folds for every method, grouped by 5 km cell (neighbours never split).",
+    "(a) M2.1 rule · (b) logistic regression and random forest on 4 indices · (c) small CNN "
+    "· (d) ResNet18 with SSL4EO-S12 Sentinel-2 weights, fine-tuned (encoder frozen 5 "
+    "epochs, flips / rotations, class weights), RTX 4060.",
+], 16)
+stat(s, Inches(8.4), Inches(1.7), "κ 0.30", "r3 re-test vs final labels (40 items)",
+     ACCENT, Inches(4.4))
+stat(s, Inches(8.4), Inches(3.35), "10 of 15 vs 1", "r3 one-way shift: not burnt → burnt "
+     "vs burnt → not burnt", ACCENT, Inches(4.4))
+stat(s, Inches(8.4), Inches(5.0), "184 · 5 folds", "items (130 burnt) · spatial folds by "
+     "5 km cell", INK, Inches(4.4))
+
+# M4 results table --------------------------------------------------------------------------
+s = new("M4 results: no learned model beats the rule", "M4 results")
+rows = [("Method", "ROC-AUC", "Bal. acc.", "PR-AUC", "F1"),
+        ("Always burnt (reference)", "0.50", "0.50", "0.71", "0.83"),
+        ("(a) M2.1 rule", "0.67 ± 0.06", "0.56 ± 0.08", "0.83", "0.79"),
+        ("(b) Logistic regression, 4 indices", "0.62 ± 0.09", "0.58 ± 0.08", "0.81", "0.68"),
+        ("(b) Random forest, 4 indices", "0.61 ± 0.04", "0.57 ± 0.06", "0.79", "0.71"),
+        ("(c) Small CNN", "0.53 ± 0.07", "0.53 ± 0.03", "0.76", "0.70"),
+        ("(d) ResNet18 SSL4EO-S12", "0.53 ± 0.09", "0.50 ± 0.05", "0.75", "0.70")]
+tbl = s.shapes.add_table(len(rows), 5, Inches(0.6), Inches(1.6), Inches(8.2),
+                         Inches(3.6)).table
+for c, wd in enumerate((3.4, 1.3, 1.3, 1.1, 1.1)):
+    tbl.columns[c].width = Inches(wd)
+for r, row in enumerate(rows):
+    for c, v in enumerate(row):
+        cell = tbl.cell(r, c)
+        cell.text = v
+        para = cell.text_frame.paragraphs[0]
+        para.alignment = PP_ALIGN.LEFT if c == 0 else PP_ALIGN.CENTER
+        f = para.runs[0].font
+        f.size, f.bold = Pt(14), r == 0 or (c in (1, 2) and r in (2, 3))
+        f.color.rgb = WHITE if r == 0 else INK
+        cell.fill.solid()
+        cell.fill.fore_color.rgb = INK if r == 0 else (LIGHT if r % 2 else WHITE)
+caption(s, Inches(0.6), Inches(5.3), Inches(8.2),
+        "Mean ± s.d. over 5 spatial folds, labels v1. ROC-AUC and balanced accuracy lead: "
+        "71 % of items are burnt, so “always burnt” gets F1 0.83 with no skill.")
+bullets(s, Inches(9.1), Inches(1.6), Inches(3.9), Inches(5.3), [
+    "ResNet18 vs logistic regression: lower ROC-AUC, balanced accuracy and PR-AUC; better "
+    "ROC-AUC in only 2 of 5 folds.",
+    "CNN and ResNet18 near chance.",
+    "Same pattern west and east; wide intervals.",
+    "Labels were made with the rule's own chart: agreement with them favours the rule and "
+    "is not accuracy.",
+], 15)
+
+# M4 example chips --------------------------------------------------------------------------
+s = new("What the classifier sees: 32 × 32 px chips", "M4 examples")
+pic(s, "m4_examples.jpg", Inches(0.5), Inches(1.5), w=Inches(12.3))
+caption(s, Inches(0.6), Inches(6.55), Inches(12.2),
+        "Logistic regression, out of fold: two each of TP, FP, FN, TN. Rows: pre RGB, post RGB, "
+        "dNBR (±0.4). Labels are one labeller's reading, not ground truth.")
+
 # 9 weekly results --------------------------------------------------------------------------
 s = new("135,835 ha estimated in season vs 857 VIIRS detections", "Results")
 pic(s, "weekly.png", Inches(0.5), Inches(1.6), w=Inches(8.2))
@@ -384,7 +448,8 @@ bullets(s, Inches(0.5), Inches(5.95), Inches(12.4), Inches(1.0), [
 s = new("Limitations and ethics", "Read before use")
 text(s, Inches(0.6), Inches(1.55), Inches(6), Inches(0.5), "Limitations", 20, ACCENT, True)
 bullets(s, Inches(0.6), Inches(2.1), Inches(6.1), Inches(4.8), [
-    "Label reliability: one labeller, κ 0.17, labels drifted towards burnt.",
+    "Label reliability: one labeller, κ 0.17 (repeats) and 0.30 (r3), drift towards "
+    "burnt; labels made with the rule's own chart.",
     "10–20 m pixels: small fields, mixed pixels at bunds.",
     "Haze and smoke remove views (28 Oct, 30 Oct) and widen windows.",
     "Tilled or wet soil can look like a burn scar.",
@@ -404,10 +469,9 @@ bullets(s, Inches(7.0), Inches(2.1), Inches(5.9), Inches(4.8), [
 # 14 future work & links --------------------------------------------------------------------
 s = new("Future work and links", "Next")
 bullets(s, Inches(0.6), Inches(1.6), Inches(6.6), Inches(5), [
-    "M4: U-Net initialised from SSL4EO-S12 Sentinel-2 weights, spatially split tiles, "
-    "calibrated per-polygon confidence.",
-    "Label re-test (r3) and a second labeller before training.",
-    "Photo assessment after M4.",
+    "Second labeller (blind session built) and field observations before more models.",
+    "Retrain and calibrate M4 only once labels are stable.",
+    "Photo assessment of model outputs.",
     "Evidence packs per field for human verifiers.",
     "Merge VIIRS duplicates; add MODIS and NOAA-21.",
 ], 18)

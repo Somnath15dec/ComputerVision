@@ -264,6 +264,16 @@ NBR / albedo / NDVI, ΔNBR row), with 20 hidden repeats and two blind review rou
 These labels are **not** reliable enough to calibrate or correct the estimate; they are shown
 for transparency.
 
+### M4: field-level classifiers (offline experiment, not on the map)
+A blind re-test of 40 items gave agreement 70 %, kappa 0.30 [0.02, 0.56], and 10 of 15
+not-burnt items became burnt (1 the other way): the labelling threshold drifted. On the
+frozen labels (184 items, 5 folds grouped by 5 km cell), no learned classifier beat the M2.1
+rule on ROC-AUC (rule 0.67, logistic regression on four indices 0.62, small CNN 0.53, ResNet18
+fine-tuned from SSL4EO-S12 Sentinel-2 weights 0.53); balanced accuracy is 0.50-0.58 for all.
+The labels were made with the rule's own chart, so agreement with them is not accuracy. **No
+model output is shown on this dashboard**; the map shows only the M2.1 rule's candidates.
+Details: `reports/m4/REPORT.md`.
+
 ### Limitations
 - **Unvalidated estimate.** Threshold rules, no calibrated confidence; label reliability is low
   (kappa above).

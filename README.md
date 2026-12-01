@@ -35,6 +35,8 @@ field-level classification on the frozen labels v1 (`reports/m4/REPORT.md`).
 | Labels (200, blind, one labeller) | burnt 134 / not burnt 57 / unsure 9 | `data/labels/m3_review_r2_report.json` |
 | Design-weighted burnt share | M2.1 polygons 76 % (count), 90 % (area); unflagged cropland 38 % | `reports/m5lite/FINDINGS.md` |
 | Labeller self-agreement | 55 %, kappa 0.17 (20 pairs); chart on/off McNemar p = 0.289 | r2 report |
+| r3 blind re-test (40 items) | agreement 70 %, kappa 0.30 [0.02, 0.56]; 10 of 15 not burnt -> burnt vs 1 back | `data/labels/labels_v1.json` |
+| M4 classifiers, ROC-AUC / balanced acc. | rule 0.67 / 0.56; logreg 0.62 / 0.58; RF 0.61 / 0.57; CNN 0.53 / 0.53; ResNet18 0.53 / 0.50 | `reports/m4/REPORT.md` |
 
 The labels are not reliable enough to correct the area, so no precision or recall is claimed.
 
@@ -50,7 +52,8 @@ scripts/make_slides.py  build the slide deck from reports/final/figures (needs p
 src/stubble/            package: cli.py (typer CLI `stubble`), aoi, config, provenance,
                         data/ (providers, downloads, composites), detect/ (indices, M2 time
                         series, M2.1 harvest scan, radiometry, polygons), labelling/ (sample,
-                        blind queue, strips, SQLite store, review), firms.py, m5lite.py,
+                        blind queue, strips, SQLite store, review, agreement), m4/ (labels v1,
+                        chips, models, experiments, report), firms.py, m5lite.py,
                         deploy_data.py, report_m2.py, report_m21.py
 tests/                  pytest suite (synthetic data, no downloads)
 data/                   raw/ cache/ processed/ outputs/ labels/ (not committed, several GB)
@@ -60,6 +63,8 @@ data/                   raw/ cache/ processed/ outputs/ labels/ (not committed, 
 ```bash
 uv venv --python 3.11 .venv                  # or: python3.11 -m venv .venv
 uv pip install --python .venv -e ".[dev]"    # or: pip install -r requirements.txt && pip install -e .
+uv pip install --python .venv torch torchvision --index-url https://download.pytorch.org/whl/cu128
+uv pip install --python .venv -e ".[ml]"     # M4 only: torchgeo, scikit-learn, pyarrow
 cp .env.example .env                         # add FIRMS_MAP_KEY (free) for firms-fetch; never commit .env
 pytest && ruff check src app scripts tests
 ```
@@ -218,10 +223,27 @@ with SSL4EO-S12 Sentinel-2 weights. `stubble m4` writes the out-of-fold predicti
 metrics and run metadata before any analysis, so a failed report step never needs retraining.
 Models go to `models/` (gitignored).
 
-Result (184 items, 5 spatial folds): no learned model beats the M2.1 rule on F1, ROC-AUC or
-PR-AUC, and the fine-tuned ResNet18 does not beat logistic regression on four indices (ROC-AUC
-0.53 vs 0.62). The r3 re-test gives kappa 0.30 [0.02, 0.56], with re-labels drifting toward
-burnt: the labels, not the models, are the limit. See `reports/m4/REPORT.md`.
+Result (184 items, 5 spatial folds; ROC-AUC and balanced accuracy lead): no learned model
+beats the M2.1 rule on ROC-AUC (0.67), and the fine-tuned ResNet18 does not beat logistic
+regression on four indices (ROC-AUC 0.53 vs 0.62, balanced accuracy 0.50 vs 0.58). F1 is
+misleading here: 71 % of items are burnt, so "always burnt" scores F1 0.83 with no skill. The r3
+re-test gives kappa 0.30 [0.02, 0.56] and moved labels one way (10 of 15 not burnt became
+burnt, 1 the other way), a drifting labelling threshold. **Threat to validity:** the labels were
+made with the rule's own NBR / albedo chart and ΔNBR row, so agreement with them favours the
+rule and is not accuracy. The labels, not the models, are the limit. See
+`reports/m4/REPORT.md`.
+
+Public field labels for Punjab (Walker et al. 2022, `klwalker-sb/burntfields_punjab`) are
+withheld as personal data; the repository has only synthetic examples
+(`reports/m4/EXTERNAL_LABELS_CHECK.md`).
+
+**Second labeller (built, not yet run; future work).** A blind session on the same 40 r3 items,
+same display and speed bump, with its own store (`data/labels/labels_<id>.sqlite`), so labels
+v1 cannot change:
+```bash
+stubble label --review --labeller labeller2   # http://localhost:8501
+stubble labeller-agreement                     # kappa: labeller1-final / labeller1-r3 / labeller2
+```
 
 ## M5-lite: FIRMS comparison
 ```bash
@@ -284,6 +306,6 @@ mismatches are prompts for field checks, not findings about villages. Secrets li
 (never committed).
 
 ## Future work
-A second, independent labeller (and field checks) before any further model work; confidence
+Run the second-labeller session (built) and add field checks before any further model work; confidence
 calibration once labels are stable; photo assessment; evidence packs
 per field; merged VIIRS duplicates, MODIS and NOAA-21.

@@ -50,13 +50,17 @@ moderately on where burning occurred (Spearman $\rho=0.55$ over 162 cells), and 
 detections fall between 12:00 and 14:59~IST. A blind, stratified validation sample of 200 items
 labelled by one person gave design-weighted burnt shares of 76\,\% (by count) inside candidate
 polygons and 38\,\% in unflagged cropland, but the labeller's self-agreement was low (55\,\%,
-Cohen's $\kappa=0.17$), so all area figures are unvalidated estimates. Results are published in
-a public dashboard intended for decision support only, with no personal data and no enforcement.
+Cohen's $\kappa=0.17$), so all area figures are unvalidated estimates. A blind re-test of 40
+items gave $\kappa=0.30$ and moved labels one way, towards burnt. On these frozen labels, five-fold
+spatially grouped cross-validation found that no field-level classifier, from logistic regression
+to a ResNet18 fine-tuned from SSL4EO-S12 weights, beat the rule on ROC-AUC (rule 0.67, ResNet18
+0.53); the labels, not the models, limit what can be measured. Results are published in a public
+dashboard intended for decision support only, with no personal data and no enforcement.
 \end{abstract}
 
 \begin{IEEEkeywords}
 crop residue burning, burnt area mapping, Sentinel-2, NBR, VIIRS active fire, FIRMS, harvest
-detection, label reliability, Punjab
+detection, label reliability, transfer learning, Punjab
 \end{IEEEkeywords}
 
 % =========================================================================================
@@ -88,8 +92,10 @@ data or land records are used; and only free and open data are used.
 The contributions are: an open pipeline from catalogue search to dashboard; evidence that a
 standard pre-season dNBR baseline measures harvest rather than burning in this setting; a
 harvest-aware detection rule with per-candidate burn-date windows and quality bands; an honest
-validation study that reports labeller unreliability alongside the results; and a district-level
-comparison with VIIRS hotspots by cell, week and hour of day. All numbers in this paper come from
+validation study that reports labeller unreliability alongside the results; a spatially
+cross-validated comparison of the rule with learned field classifiers, including a transferred
+Sentinel-2 foundation model; and a district-level comparison with VIIRS hotspots by cell, week and
+hour of day. All numbers in this paper come from
 the project's generated reports; none is taken from other sources unless cited.
 
 % =========================================================================================
@@ -97,14 +103,16 @@ the project's generated reports; none is taken from other sources unless cited.
 \textbf{Deep learning burn segmentation in Punjab.} Anand \emph{et al.}~\cite{anand2025}
 pretrained a deep segmentation model on burnt-area data from Portugal and fine-tuned it with
 annotated Punjab data from Sentinel-2. The fine-tuned model detected small agricultural burn
-patches more accurately than a Normalized Burn Ratio (NBR) baseline. Their result motivates our
-planned model stage (M4) and shows that NBR thresholding alone is a weak reference.
+patches more accurately than a Normalized Burn Ratio (NBR) baseline. Their result motivated our
+model stage (M4); with our much smaller and noisier label set we could not reproduce such a gain.
 
 \textbf{Field-verified burn detection.} Walker \emph{et al.}~\cite{walker2022} tested
 PlanetScope and Sentinel-2 imagery for detecting crop-residue burning in Punjab against
 ground-verified data. A random forest on the most informative bands and burn indices reached
 about 82\,\% accuracy. Their use of ground truth highlights what our study lacks: we rely on
-image interpretation by one labeller.
+image interpretation by one labeller. Their 3{,}206 GPS-surveyed field polygons (2018--2019) are
+withheld as personal data under the original ethics approval, and the public repository holds only
+synthetic examples, so no external labels were available to us.
 
 \textbf{Timing of burning.} Singh \emph{et al.}~\cite{singh2025} used Meteosat Second Generation
 geostationary data, which sample every few minutes, to show the shift of peak fire activity from
@@ -190,22 +198,21 @@ recording the code version and parameters, and cached downloads are never repeat
 \node[box=green!10, below=of m2] (m3) {M3: blind\\labels (200),\\review rounds};
 \node[box, right=of m21] (m5) {M5-lite: 5~km\\cell $\times$ week\\comparison};
 \node[box=orange!12, below=of m5] (dash) {Streamlit\\dashboard\\(13~MB data)};
+\node[box=violet!10, below=of dash] (m4) {M4: field\\classifiers on\\labels v1};
 \draw[arr] (s2) -- (m1); \draw[arr] (s1) -| (m1);
 \draw[arr] (m1) -- (m21); \draw[arr] (m1) |- (m2);
 \draw[arr] (m21) -- (m5); \draw[arr] (m21.south east) to[bend left=10] (m3.north east);
 \draw[arr] (fi) -- ++(4.2,0) |- (m5.south west);
-\draw[arr] (m5) -- (dash); \draw[arr] (m3) -| (dash);
+\draw[arr] (m5) -- (dash); \draw[arr] (m3) -- (m4);
 \end{tikzpicture}
 \caption{Processing pipeline. Sentinel-1 is attached to polygons as supporting evidence only.}
 \label{fig:pipeline}
 \end{figure}
 
 \subsection{M1: Data pipeline and compositing}
-The catalogue is searched for every Sentinel-2 and Sentinel-1 item intersecting the district in
-the season. Each acquisition is mosaicked onto the 10~m district grid and cached as a GeoTIFF. Two
-Sentinel-2 passes on the same day are merged by the mean of their clear observations. For quick
-looks and the baseline, per-window median composites are written as Cloud-Optimised GeoTIFFs with an
-observation-count band (Fig.~\ref{fig:composites}). These counts exposed the observation gaps early: in w04
+Every Sentinel-2 and Sentinel-1 item intersecting the district in the season is mosaicked onto
+the 10~m grid and cached; per-window median composites with an observation-count band are written as
+Cloud-Optimised GeoTIFFs (Fig.~\ref{fig:composites}). These counts exposed the observation gaps early: in w04
 (27~Oct--2~Nov) only 27.5\,\% of the district had two or more clear Sentinel-2 views, against
 99.8\,\% in w05. Detection itself does not use weekly composites; it scans each pixel's full time
 series of clear views.
@@ -298,7 +305,7 @@ labels the thresholds cannot be tuned.
 \caption{Baseline vs harvest-aware detection (district totals)}
 \label{tab:oldnew}
 \centering
-ootnotesize
+\footnotesize
 \begin{tabular}{@{}lrrr@{}}
 \toprule
 Method & Area (ha) & \% AOI & Polygons \\
@@ -375,6 +382,86 @@ were burnt in 76\,\% of cases by count and 90\,\% by area; unflagged cropland ce
 burn date falls inside the detected window for 61 and the windows overlap for 76.
 Because self-agreement is low and labels moved strongly towards \texttt{burnt} across the review
 rounds, these shares are indicative only and are not used to correct the area.
+
+% =========================================================================================
+\section{M4: Field-Level Classification}
+\subsection{Labels v1 and the r3 re-test}
+Before training, 40 random first-showing items were re-labelled blind (round r3: same display, 4~s
+delay). Agreement with the final labels was 70\,\%, $\kappa=0.30$ (95\,\% bootstrap CI 0.02--0.56;
+burnt vs not burnt $\kappa=0.33$, 0.06--0.60). The changes were one-sided: 10 of 15 items finally
+labelled \texttt{not\_burnt} became \texttt{burnt}, against 1 of 25 in the other direction. Random
+noise would move items both ways; a one-way shift, in the same direction as in r1 and r2, indicates
+that the labeller's threshold for calling a field burnt drifted lower between sessions. The items
+had also been seen up to three times, so even $\kappa=0.30$ may be optimistic. The final labels were
+then frozen as \emph{labels v1} (hashed CSV); re-test rows are stored but never replace them.
+
+\subsection{Setup}
+Labels are per field, so M4 classifies fields rather than segmenting pixels. For each labelled item
+(unsure excluded; 184 items, 130 burnt, after dropping 7 without a usable post view) a
+$32\times32$~px (320~m) chip is cut at the crosshair: pre- and post-window medians of the clear
+pixels of up to three usable dates within 20~days of the item's sampling window (the M2.1 burn
+window for candidates, the sampled week for unflagged cells; never the labeller's date) for B02,
+B03, B04, B08, B11 and B12, plus dNBR (13 channels). All methods use the same five folds,
+stratified and grouped by 5~km cell so neighbouring fields never fall in both training and test
+sets, and a fixed threshold of 0.5: (a)~the M2.1 flag; (b)~logistic regression and a random
+forest~\cite{breiman2001} on four indices at the crosshair (dNBR, albedo drop, NBR2 drop, NDVI
+drop); (c)~a three-block CNN trained from scratch; (d)~a ResNet18~\cite{he2016} with SSL4EO-S12
+Sentinel-2 MoCo weights~\cite{wang2023} from TorchGeo~\cite{stewart2022}, whose first layer maps our
+six bands to the matching pretrained filters (pre and post at half weight, dNBR initialised with the
+mean filter), trained with the encoder frozen for 5 of 30 epochs. (c) and (d) use class-weighted
+loss, flips, rotations and $\pm2$~px shifts, three seeds per fold, on an RTX~4060 GPU.
+
+\subsection{Results}
+Table~\ref{tab:m4} leads with ROC-AUC and balanced accuracy. Because 71\,\% of the items are
+labelled burnt, predicting \texttt{burnt} for everything scores $F_1=2p/(1+p)=0.83$ with no skill
+(ROC-AUC and balanced accuracy 0.5); $F_1$ for burnt mostly reflects prevalence here. No learned
+model beats the rule on ROC-AUC, and the fine-tuned ResNet18 does not beat logistic regression on
+four indices: it is lower on ROC-AUC, balanced accuracy and PR-AUC and better on ROC-AUC in only 2
+of 5 folds. The CNN and ResNet18 are close to chance. The pattern holds in the west and the east
+(ROC-AUC rule 0.66/0.66, logistic regression 0.65/0.59, ResNet18 0.50/0.52) and the intervals are
+wide. Scoring the same predictions against the r3 labels instead of the final ones reorders the
+methods, so the label noise is as large as the differences between them. Fig.~\ref{fig:m4ex} shows
+example chips.
+
+\begin{table}[t]
+\caption{M4, five spatial folds (mean $\pm$ s.d.), 184 items, labels v1}
+\label{tab:m4}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Method & ROC-AUC & Bal.\ acc. & PR-AUC & $F_1$ \\
+\midrule
+Always burnt & 0.50 & 0.50 & 0.71 & 0.83 \\
+(a) M2.1 rule & \textbf{0.67}$\pm$0.06 & 0.56$\pm$0.08 & \textbf{0.83} & 0.79 \\
+(b) Logistic reg. & 0.62$\pm$0.09 & \textbf{0.58}$\pm$0.08 & 0.81 & 0.68 \\
+(b) Random forest & 0.61$\pm$0.04 & 0.57$\pm$0.06 & 0.79 & 0.71 \\
+(c) Small CNN & 0.53$\pm$0.07 & 0.53$\pm$0.03 & 0.76 & 0.70 \\
+(d) ResNet18 SSL4EO & 0.53$\pm$0.09 & 0.50$\pm$0.05 & 0.75 & 0.70 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{m4_examples.jpg}
+\caption{M4 example chips for logistic regression (out-of-fold): pre RGB, post RGB and dNBR
+($\pm0.4$) for two true positives, false positives, false negatives and true negatives. Labels are
+one labeller's reading, not ground truth.}
+\label{fig:m4ex}
+\end{figure*}
+
+\subsection{Threats to validity}\label{sec:threats}
+The labels were made with the rule's own signals: on every first showing the tool drew the NBR,
+albedo and NDVI chart and the $\Delta$NBR row, the quantities the M2.1 rule thresholds and the four
+features measure. A label is therefore partly a reading of the rule's inputs, not an independent
+observation of fire. This favours (a) and (b) over models that see raw reflectance, can make the
+rule look better than it is, and means no result here shows that any method detects burning on the
+ground. The chart-on/off test (20 pairs, $p=0.289$) is too small to rule this out. The drifting
+threshold and the use of the rule's burn window for candidate chips add to it. An independent check
+needs a second labeller (a blind session on the r3 items is built but not yet run), ideally without
+the chart, or field observations.
 
 % =========================================================================================
 \section{Results}
@@ -496,9 +583,9 @@ area as ``\AREA''.
 \subsection{Limitations}
 \begin{itemize}
 \item \textbf{Label reliability.} One labeller, no field visits; self-agreement 55\,\%
-($\kappa=0.17$) on 20 pairs, and large shifts towards \texttt{burnt} across review rounds. No
-precision or recall is claimed. The labelling chart shows the same indices the rule uses and may
-pull labels towards it (McNemar $p=0.289$, not significant at $n=20$).
+($\kappa=0.17$) on 20 pairs and $\kappa=0.30$ on the 40-item re-test, with one-way shifts towards
+\texttt{burnt}. No precision or recall of the burnt-area map is claimed, and M4 metrics are
+agreement with this labeller. The labelling chart shows the rule's own indices (Section~\ref{sec:threats}).
 \item \textbf{Resolution.} At 10--20~m, small fields and mixed pixels at bunds are not resolved;
 adjacent fields with the same detection date merge into one polygon.
 \item \textbf{Haze and smoke.} The 28~October scene was 1.4\,\% clear and 30~October was excluded,
@@ -530,15 +617,15 @@ strongly. Testing for a burn only between consecutive clear views after each pix
 haze masking, radiometric normalisation and explicit burn-date windows, gives a plausible map
 (135{,}835~ha in season) whose spatial pattern agrees moderately with VIIRS hotspots and whose
 timing lags hotspots by the observation gap that late-October haze created. The validation study is
-the weakest link: low labeller self-agreement means the area remains an unvalidated estimate.
+the weakest link: low labeller self-agreement means the area remains an unvalidated estimate, and
+on these labels no learned classifier, including a transferred Sentinel-2 foundation model, beat
+the rule. More model capacity will not help until the labels are stable.
 
-Future work: (1)~\textbf{M4}: fine-tune a U-Net~\cite{ronneberger2015} initialised from
-SSL4EO-S12 self-supervised Sentinel-2 weights~\cite{wang2023} on chips from the labels, with
-spatially split train/validation/test tiles and calibrated per-polygon confidence; (2)~a label
-re-test (r3) and a second labeller to measure inter-rater agreement before training; (3)~\textbf{photo
-assessment after M4}: checking model outputs against photographs, to be designed once the model
-exists; (4)~evidence packs per field for human verifiers; and (5)~merging
-VIIRS duplicates and adding MODIS and NOAA-21.
+Future work: (1)~run the built second-labeller session and add field observations, to measure
+inter-rater agreement and break the link between labels and the rule's signals; (2)~retrain the M4
+models and calibrate their confidence only once labels are stable; (3)~photo assessment of model
+outputs; (4)~evidence packs per field for human verifiers; and (5)~merging VIIRS duplicates and
+adding MODIS and NOAA-21.
 
 % =========================================================================================
 \begin{thebibliography}{99}
@@ -603,9 +690,15 @@ Psychol. Meas.}, vol.~20, no.~1, pp.~37--46, 1960, doi: 10.1177/0013164460020001
 correlated proportions or percentages,'' \emph{Psychometrika}, vol.~12, no.~2, pp.~153--157, 1947,
 doi: 10.1007/BF02295996.
 
-\bibitem{ronneberger2015} O. Ronneberger, P. Fischer, and T. Brox, ``U-Net: Convolutional networks
-for biomedical image segmentation,'' in \emph{Proc. MICCAI}, LNCS vol.~9351, 2015, pp.~234--241,
-doi: 10.1007/978-3-319-24574-4\_28.
+\bibitem{he2016} K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual learning for image
+recognition,'' in \emph{Proc. IEEE CVPR}, 2016, pp.~770--778, doi: 10.1109/CVPR.2016.90.
+
+\bibitem{breiman2001} L. Breiman, ``Random forests,'' \emph{Mach. Learn.}, vol.~45, no.~1,
+pp.~5--32, 2001, doi: 10.1023/A:1010933404324.
+
+\bibitem{stewart2022} A. J. Stewart, C. Robinson, I. A. Corley, A. Ortiz, J. M. Lavista Ferres, and
+A. Banerjee, ``TorchGeo: Deep learning with geospatial data,'' in \emph{Proc. 30th Int. Conf. Adv.
+Geographic Inf. Syst. (SIGSPATIAL)}, 2022, doi: 10.1145/3557915.3560953.
 
 \bibitem{wang2023} Y. Wang, N. A. A. Braham, Z. Xiong, C. Liu, C. M. Albrecht, and X. X. Zhu,
 ``SSL4EO-S12: A large-scale multi-modal, multi-temporal dataset for self-supervised learning in

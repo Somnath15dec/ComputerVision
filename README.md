@@ -20,8 +20,8 @@ result in a dashboard.
 
 Pipeline: **M1** data and composites -> **M2** dNBR baseline (kept as a reference; it measured
 harvest) -> **M2.1** harvest-aware detection with burn-date windows and quality bands -> **M3**
-blind labelling and review rounds -> **M5-lite** FIRMS comparison -> dashboard. M4 (U-Net) is
-future work.
+blind labelling and review rounds -> **M5-lite** FIRMS comparison -> dashboard -> **M4**
+field-level classification on the frozen labels v1 (`reports/m4/REPORT.md`).
 
 ## Results summary (all estimates)
 | | value | source |
@@ -202,6 +202,27 @@ note that the item was labelled burnt, so the date can be added (or the label ch
 r2 report counts each group separately; earlier rounds are read from their own rows, so a
 later round does not change them.
 
+## M4: field-level burn classification
+```bash
+stubble review-select && stubble label --review   # r3: blind re-test of 40 first showings
+stubble review-report                             # r3 vs final labels (agreement, kappa)
+stubble labels-freeze      # labels v1 -> data/labels/labels_v1.csv|json (write-once, hashed)
+stubble m4-dataset         # 32 x 32 pre/post chips (12 bands + dNBR) + 4 hand-crafted features
+stubble m4                 # train all methods on 5 spatial folds, save run, write report
+stubble m4-report          # rebuild results.json, REPORT.md, figures from the saved run only
+```
+Needs the `ml` extra (PyTorch with CUDA, torchgeo, scikit-learn). r3 rows are stored but never
+replace the final labels. Folds are grouped by 5 km cell. Methods: the M2.1 rule, logistic
+regression and random forest on dNBR / dAlbedo / dNBR2 / NDVI drop, a small CNN, and ResNet18
+with SSL4EO-S12 Sentinel-2 weights. `stubble m4` writes the out-of-fold predictions, fold
+metrics and run metadata before any analysis, so a failed report step never needs retraining.
+Models go to `models/` (gitignored).
+
+Result (184 items, 5 spatial folds): no learned model beats the M2.1 rule on F1, ROC-AUC or
+PR-AUC, and the fine-tuned ResNet18 does not beat logistic regression on four indices (ROC-AUC
+0.53 vs 0.62). The r3 re-test gives kappa 0.30 [0.02, 0.56], with re-labels drifting toward
+burnt: the labels, not the models, are the limit. See `reports/m4/REPORT.md`.
+
 ## M5-lite: FIRMS comparison
 ```bash
 stubble firms-fetch  # VIIRS S-NPP + NOAA-20 (standard archive) for the AOI, 5-day API requests
@@ -263,6 +284,6 @@ mismatches are prompts for field checks, not findings about villages. Secrets li
 (never committed).
 
 ## Future work
-M4 U-Net fine-tuned from SSL4EO-S12 Sentinel-2 weights with spatially split tiles and calibrated
-confidence; a label re-test (r3) and a second labeller; photo assessment after M4; evidence packs
+A second, independent labeller (and field checks) before any further model work; confidence
+calibration once labels are stable; photo assessment; evidence packs
 per field; merged VIIRS duplicates, MODIS and NOAA-21.

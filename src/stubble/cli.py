@@ -292,7 +292,8 @@ def label(config: ConfigOpt = None, port: int = 8501,
 
     app_py = Path(__file__).parent / "labelling" / "app.py"
     subprocess.run([sys.executable, "-m", "streamlit", "run", str(app_py),
-                    "--server.port", str(port), "--", *(["--review"] if review else [])],
+                    "--server.port", str(port), "--server.headless", "true",  # no email prompt
+                    "--", *(["--review"] if review else [])],
                    check=False)
 
 
@@ -474,3 +475,62 @@ def deploy_data_cmd(config: ConfigOpt = None) -> None:
     console.print(f"deploy/data: {r['total_mb']} MB {r['sizes_mb']}")
     if r["total_mb"] > 50:
         raise typer.Exit(1)
+
+
+@app.command("labels-freeze")
+def labels_freeze(config: ConfigOpt = None, force: bool = False) -> None:
+    """M4: freeze labels v1 (final labels + r3 re-test result) once; refuses to overwrite."""
+    from stubble.m4.labels import freeze_v1
+
+    cfg = _setup(config, False)
+    p, m, new = freeze_v1(cfg, force)
+    console.print(f"{'wrote' if new else 'already frozen, not changed:'} {p}")
+    console.print(f"counts {m['counts']}; cells {m['cells']}; sha256 {m['csv_sha256'][:12]}")
+
+
+@app.command("m4-dataset")
+def m4_dataset(config: ConfigOpt = None, workers: int = 4) -> None:
+    """M4: 32 x 32 pre/post chips + hand-crafted features for labels v1 (unsure excluded)."""
+    from stubble.m4.dataset import build_dataset
+    from stubble.m4.labels import load_v1
+
+    cfg = _setup(config, False)
+    p, prov = build_dataset(cfg, load_v1(cfg), workers, config)
+    console.print(f"wrote {p}: {prov['n_items']} items; dropped {prov['dropped']}")
+
+
+def _m4_report(cfg, out_dir) -> None:
+    from stubble.m4.dataset import load_dataset
+    from stubble.m4.experiments import compute_results, load_run
+    from stubble.m4.report import write_report
+
+    r = compute_results(out_dir)
+    df = load_run(out_dir)[0]
+    ds = load_dataset(cfg)
+    ix = {s: i for i, s in enumerate(ds["sample_id"])}
+    p = write_report(cfg, r, df, ds["X"][[ix[s] for s in df.sample_id]], out_dir)
+    for m, v in r["summary"].items():
+        console.print(f"{m:16s} F1 {v['f1_mean']:.3f}+-{v['f1_std']:.3f}  "
+                      f"ROC-AUC {v['roc_auc_mean']:.3f}+-{v['roc_auc_std']:.3f}  "
+                      f"PR-AUC {v['pr_auc_mean']:.3f}  bal.acc {v['bal_acc_mean']:.3f}")
+    console.print(f"wrote {p}")
+
+
+@app.command("m4")
+def m4_cmd(config: ConfigOpt = None) -> None:
+    """M4: train every method on the same spatial folds, save the run, then report
+    (reports/m4/; models in models/). If the report step fails, run `stubble m4-report`."""
+    from stubble.m4.experiments import run, save_run
+
+    cfg = _setup(config, False)
+    out_dir = cfg.root / "reports" / "m4"
+    save_run(cfg, run(cfg, log=console.print), out_dir)
+    console.print(f"saved run (out-of-fold predictions, fold metrics, run_meta) in {out_dir}")
+    _m4_report(cfg, out_dir)
+
+
+@app.command("m4-report")
+def m4_report_cmd(config: ConfigOpt = None) -> None:
+    """M4: rebuild results.json, REPORT.md and figures from the saved run (no retraining)."""
+    cfg = _setup(config, False)
+    _m4_report(cfg, cfg.root / "reports" / "m4")

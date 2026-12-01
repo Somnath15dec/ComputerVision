@@ -1,0 +1,47 @@
+{
+ "code_version": "dda14d4-dirty",
+ "labels": "labels_v1",
+ "device": "cuda",
+ "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+ "dropped_no_chip": [
+  "M3-0011",
+  "M3-0076",
+  "M3-0138",
+  "M3-0287",
+  "M3-0333",
+  "M3-0350",
+  "M3-0392"
+ ],
+ "fold_seed": 20251201,
+ "n_folds": 5,
+ "threshold": 0.5,
+ "train": {
+  "cnn": {
+   "kind": "cnn",
+   "epochs": 60,
+   "lr": 0.001,
+   "lr_encoder": 0.0001,
+   "freeze_epochs": 0,
+   "batch": 32,
+   "weight_decay": 0.01,
+   "n_seeds": 3
+  },
+  "resnet18_ssl4eo": {
+   "kind": "resnet",
+   "epochs": 30,
+   "lr": 0.001,
+   "lr_encoder": 0.0001,
+   "freeze_epochs": 5,
+   "batch": 32,
+   "weight_decay": 0.01,
+   "n_seeds": 3
+  }
+ },
+ "timing_s": {
+  "logreg": 0.1,
+  "rf": 7.1,
+  "cnn": 75.8,
+  "resnet18_ssl4eo": 77.5
+ },
+ "note": "written from results.json of the first run (that run predates save_run)"
+}

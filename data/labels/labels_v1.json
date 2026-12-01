@@ -1,0 +1,63 @@
+{
+ "version": "v1",
+ "created_utc": "2026-12-01T07:11:22+00:00",
+ "code_version": "dda14d4-dirty",
+ "n_items": 200,
+ "primary_label": "label_3: final first-showing label after review rounds r1/r2 (made with the chart + dNBR row, chart-on)",
+ "counts": {
+  "burnt": 134,
+  "not_burnt": 57,
+  "unsure": 9
+ },
+ "counts_by_source": {
+  "flagged|burnt": 112,
+  "flagged|not_burnt": 41,
+  "flagged|unsure": 6,
+  "unflagged_cropland|burnt": 22,
+  "unflagged_cropland|not_burnt": 16,
+  "unflagged_cropland|unsure": 3
+ },
+ "cells": 100,
+ "region_x_strip": {
+  "east|long": 112,
+  "west|long": 30,
+  "west|short": 58
+ },
+ "label_store_sha256": "71a4f0aeed39a8065fa820bc69346784f191d78124f3143b367eb0df00805211",
+ "retest": {
+  "round": "r3",
+  "n": 40,
+  "agreement": 0.7,
+  "kappa": 0.299,
+  "kappa_ci95_bootstrap": [
+   0.024,
+   0.56
+  ],
+  "burnt_vs_not": {
+   "n_pairs": 39,
+   "agreement": 0.718,
+   "kappa": 0.329,
+   "kappa_ci95_bootstrap": [
+    0.058,
+    0.602
+   ]
+  },
+  "confusion_final_to_retest": {
+   "burnt": {
+    "burnt": 23,
+    "not_burnt": 1,
+    "unsure": 1
+   },
+   "not_burnt": {
+    "burnt": 10,
+    "not_burnt": 5,
+    "unsure": 0
+   }
+  },
+  "view_seconds": {
+   "median": 19.5,
+   "p10": 12.9
+  }
+ },
+ "csv_sha256": "4c8067633902516f60aa90445cc9c9d255937e81f11dd950329b57faff2c678f"
+}

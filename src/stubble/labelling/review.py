@@ -15,6 +15,12 @@ built, so later saves cannot change it. Two selection rules (``labelling.review_
     current label is ``burnt``, saved in an earlier round, with no burn date. Shown with the
     label visible, so the burn date can be added (or the label changed).
 
+``retest`` (r3)
+    **retest** = ``retest_n`` current first-showing labels (pass 1, made with the aids) drawn
+    at random (``retest_seed``), blind, same display and speed bump. r3 is listed in
+    ``retest_rounds``, so its rows never replace the current label; the report compares them
+    with the final labels (agreement, Cohen's kappa). The labels are then frozen (labels v1).
+
 The blind groups are mixed in one seeded random order; the app shows nothing about the
 group, the earlier label, the detection score or the source. The dates pass comes after them.
 
@@ -49,7 +55,7 @@ class ReviewItem:
     group: str        # fast | control | remaining | carryover (never shown) | dates (shown)
 
 
-BLIND_GROUPS = ("fast", "control", "remaining", "carryover")
+BLIND_GROUPS = ("fast", "control", "remaining", "carryover", "retest")
 
 
 def manifest_path(cfg: Config, rnd: str | None = None) -> Path:
@@ -146,6 +152,24 @@ def select_remaining(cfg: Config, labels: pd.DataFrame, rows: pd.DataFrame,
             "n_carryover": n["carryover"], "n_dates": n["dates"], "entries": entries}
 
 
+def select_retest(cfg: Config, labels: pd.DataFrame) -> dict[str, Any]:
+    """The ``retest`` manifest (pure): ``retest_n`` random current first-showing labels."""
+    lc = cfg.labelling
+    cur = labels[(labels["pass"] == 1) & (labels.display == "aids")].sort_values("sample_id")
+    cur = cur.reset_index(drop=True)
+    rng = np.random.default_rng(lc.retest_seed)
+    k = min(lc.retest_n, len(cur))
+    pick = cur.iloc[rng.choice(len(cur), k, replace=False)]  # drawn order = shown order
+    entries = [_entry(i, r.sample_id, 1, "retest", r.label, None, r.burn_first_seen)
+               for i, (_, r) in enumerate(pick.iterrows())]
+    return {"round": lc.review_round, "rule_name": "retest",
+            "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
+            "rule": {"seed": lc.retest_seed, "n": lc.retest_n,
+                     "pool": "current first-showing labels (pass 1, display aids)",
+                     "note": "re-test only: rows never replace the current label"},
+            "n_labels_considered": len(cur), "n_retest": k, "entries": entries}
+
+
 def select_review(cfg: Config) -> dict[str, Any]:
     """The manifest for the current round under ``labelling.review_rule``."""
     cur = latest_labels(cfg, None)
@@ -153,6 +177,10 @@ def select_review(cfg: Config) -> dict[str, Any]:
         return select_fast_control(cfg, cur)
     if cfg.labelling.review_rule == "remaining":
         return select_remaining(cfg, cur, all_labels(cfg), prior_rounds(cfg))
+    if cfg.labelling.review_rule == "retest":
+        if cfg.labelling.review_round not in cfg.labelling.retest_rounds:
+            raise ValueError("a retest round must be listed in labelling.retest_rounds")
+        return select_retest(cfg, cur)
     raise ValueError(f"unknown review_rule {cfg.labelling.review_rule!r}")
 
 
@@ -232,6 +260,8 @@ def review_report(cfg: Config) -> dict[str, Any]:
                             "transitions": {k: int(v) for k, v in cnt.items()},
                             "burnt_with_date": int(dated)}
     out["changes"] = trans
+    if m.get("rule_name") == "retest":
+        out["retest_vs_final"] = retest_agreement(cfg, m, rev)
 
     cur = latest_labels(cfg, None)
     smp = gpd.read_file(cfg.path("labels", "m3_sample.geojson"), ignore_geometry=True)
@@ -255,3 +285,22 @@ def review_report(cfg: Config) -> dict[str, Any]:
     out["burnt_rate_by_week"] = rates("sample_week")
     out["repeat_agreement"] = repeat_agreement(cfg)
     return out
+
+
+def retest_agreement(cfg: Config, m: dict[str, Any], rev: pd.DataFrame) -> dict[str, Any]:
+    """Re-test labels vs the final labels of the same items (agreement, Cohen's kappa,
+    burnt-vs-not kappa with unsure dropped, confusion, burn dates, view time)."""
+    from stubble.labelling.blind import agreement
+
+    keys = {(e["sample_id"], int(e["pass"])) for e in m["entries"]}
+    fin = latest_labels(cfg, 1)
+    fin = fin[[(s, 1) in keys for s in fin.sample_id]]
+    rt = rev[[k in keys for k in rev.index]]
+    cols = ["sample_id", "label", "burn_first_seen"]
+    res = agreement(fin[cols], rt[cols].reset_index(drop=True), cfg.labelling.legacy_classes)
+    res["compared"] = {"first": "final label (after r1/r2)", "repeat": f"{m['round']} re-test"}
+    vs = rt.view_seconds.dropna()
+    res["view_seconds"] = ({"median": round(float(vs.median()), 1),
+                            "p10": round(float(vs.quantile(0.1)), 1)} if len(vs) else None)
+    res["n_entries"] = len(keys)
+    return res

@@ -1,0 +1,360 @@
+{
+ "round": "r3",
+ "rule_name": "retest",
+ "created_utc": "2026-12-01T05:08:41+00:00",
+ "rule": {
+  "seed": 20251201,
+  "n": 40,
+  "pool": "current first-showing labels (pass 1, display aids)",
+  "note": "re-test only: rows never replace the current label"
+ },
+ "n_labels_considered": 200,
+ "n_retest": 40,
+ "entries": [
+  {
+   "position": 0,
+   "sample_id": "M3-0310",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-06"
+  },
+  {
+   "position": 1,
+   "sample_id": "M3-0188",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 2,
+   "sample_id": "M3-0151",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 3,
+   "sample_id": "M3-0344",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-10-20"
+  },
+  {
+   "position": 4,
+   "sample_id": "M3-0323",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-02"
+  },
+  {
+   "position": 5,
+   "sample_id": "M3-0280",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-02"
+  },
+  {
+   "position": 6,
+   "sample_id": "M3-0289",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-10-20"
+  },
+  {
+   "position": 7,
+   "sample_id": "M3-0076",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-27"
+  },
+  {
+   "position": 8,
+   "sample_id": "M3-0320",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-10-10"
+  },
+  {
+   "position": 9,
+   "sample_id": "M3-0098",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 10,
+   "sample_id": "M3-0121",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-07"
+  },
+  {
+   "position": 11,
+   "sample_id": "M3-0080",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 12,
+   "sample_id": "M3-0040",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-17"
+  },
+  {
+   "position": 13,
+   "sample_id": "M3-0163",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-02"
+  },
+  {
+   "position": 14,
+   "sample_id": "M3-0147",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 15,
+   "sample_id": "M3-0203",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 16,
+   "sample_id": "M3-0128",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-19"
+  },
+  {
+   "position": 17,
+   "sample_id": "M3-0045",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-02"
+  },
+  {
+   "position": 18,
+   "sample_id": "M3-0366",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-02"
+  },
+  {
+   "position": 19,
+   "sample_id": "M3-0332",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-07"
+  },
+  {
+   "position": 20,
+   "sample_id": "M3-0226",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-10-10"
+  },
+  {
+   "position": 21,
+   "sample_id": "M3-0393",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 22,
+   "sample_id": "M3-0355",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-06"
+  },
+  {
+   "position": 23,
+   "sample_id": "M3-0236",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 24,
+   "sample_id": "M3-0210",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 25,
+   "sample_id": "M3-0200",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-10-23"
+  },
+  {
+   "position": 26,
+   "sample_id": "M3-0084",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-07"
+  },
+  {
+   "position": 27,
+   "sample_id": "M3-0039",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 28,
+   "sample_id": "M3-0306",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 29,
+   "sample_id": "M3-0149",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-10-15"
+  },
+  {
+   "position": 30,
+   "sample_id": "M3-0088",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-10-25"
+  },
+  {
+   "position": 31,
+   "sample_id": "M3-0243",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 32,
+   "sample_id": "M3-0271",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-10-13"
+  },
+  {
+   "position": 33,
+   "sample_id": "M3-0242",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-17"
+  },
+  {
+   "position": 34,
+   "sample_id": "M3-0104",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 35,
+   "sample_id": "M3-0213",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 36,
+   "sample_id": "M3-0016",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-07"
+  },
+  {
+   "position": 37,
+   "sample_id": "M3-0038",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "not_burnt",
+   "gap_s": null
+  },
+  {
+   "position": 38,
+   "sample_id": "M3-0185",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-10-13"
+  },
+  {
+   "position": 39,
+   "sample_id": "M3-0026",
+   "pass": 1,
+   "group": "retest",
+   "label_before": "burnt",
+   "gap_s": null,
+   "burn_first_seen_before": "2025-11-09"
+  }
+ ]
+}

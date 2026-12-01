@@ -174,10 +174,14 @@ class LabellingConfig(BaseModel):
     min_view_seconds: float = 4.0   # label keys disabled this long after an item appears
     require_burn_date: bool = True  # a burnt label needs a burn date (first date it turns dark)
     review_round: str = "r1"
-    review_rule: str = "fast_control"  # "fast_control" (r1) | "remaining" (r2 onwards)
+    review_rule: str = "fast_control"  # "fast_control" (r1) | "remaining" (r2) | "retest" (r3)
     review_fast_gap_s: float = 2.0
     review_n_control: int = 20
     review_seed: int = 20251120
+    # Re-test rounds measure stability only: their rows never become the current label.
+    retest_rounds: list[str] = []
+    retest_n: int = 40
+    retest_seed: int = 20251201
 
 
 class S1SupportConfig(BaseModel):

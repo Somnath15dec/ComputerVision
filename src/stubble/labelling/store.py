@@ -20,6 +20,7 @@ showing) or ``imagery`` (true colour + SWIR only, the hidden repeats). NULL = a 
 earlier tool, made without the chart; the app asks for those to be re-labelled.
 
 ``review_round`` is set on rows saved in a review round (:mod:`stubble.labelling.review`);
+rows of a re-test round (``labelling.retest_rounds``) are kept but never become current;
 ``view_seconds`` is the time from the item appearing on screen to the save.
 """
 
@@ -114,12 +115,20 @@ def save_label(cfg: Config, sample_id: str, field_id: str, label: str, note: str
 
 
 def latest_labels(cfg: Config, pass_no: int | None = 1) -> pd.DataFrame:
-    """One row per labelled queue entry (its most recent label); ``pass_no=None`` = both."""
+    """One row per labelled queue entry (its most recent label); ``pass_no=None`` = both.
+
+    Rows of re-test rounds (``labelling.retest_rounds``) are ignored: a re-test measures
+    stability and never replaces the current label.
+    """
+    rt = list(cfg.labelling.retest_rounds)
+    where = (f"WHERE review_round IS NULL OR review_round NOT IN ({','.join('?' * len(rt))}) "
+             if rt else "")
     con = connect(cfg)
     try:
         df = pd.read_sql_query(
             "SELECT l.* FROM labels l JOIN (SELECT sample_id, pass, MAX(id) AS id FROM labels "
-            "GROUP BY sample_id, pass) m ON l.id = m.id ORDER BY l.sample_id, l.pass", con)
+            f"{where}GROUP BY sample_id, pass) m ON l.id = m.id ORDER BY l.sample_id, l.pass",
+            con, params=rt)
     finally:
         con.close()
     df["label_3"] = df.label.replace(cfg.labelling.legacy_classes)

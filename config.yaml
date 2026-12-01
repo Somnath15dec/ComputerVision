@@ -176,8 +176,15 @@ labelling:                       # M3: stratified sample + labelling tool
   #   r2, rule remaining: every current label not in an earlier round (+ earlier-round items
   #     never reviewed), mixed in one seeded order; then a dates pass over earlier-round burnt
   #     labels that have no burn date.
-  review_round: r2
-  review_rule: remaining
+  #   r3, rule retest: retest_n random first-showing labels (retest_seed), blind, same display
+  #     (chart + ΔNBR), same speed bump. Rows are stored with review_round r3 but never become
+  #     the current label (retest_rounds); r3 is compared with the final labels (kappa) and
+  #     the labels are then frozen as labels v1 (`stubble labels-freeze`).
+  review_round: r3
+  review_rule: retest
   review_fast_gap_s: 2
   review_n_control: 20
   review_seed: 20251121
+  retest_rounds: [r3]
+  retest_n: 40
+  retest_seed: 20251201

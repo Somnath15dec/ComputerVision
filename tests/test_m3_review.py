@@ -117,3 +117,26 @@ def test_round_rows_stable_after_later_round(tmp_path, monkeypatch):
     r1 = review.round_rows(cfg, "r1")
     assert pd.isna(r1.loc[[("M3-0001", 1)]].iloc[0].burn_first_seen)
     assert store.latest_labels(cfg, 1).review_round.iloc[0] == "r2"
+
+
+def test_retest_rows_never_replace_current(tmp_path, monkeypatch):
+    cfg = load_config()
+    cfg.labelling.review_round, cfg.labelling.review_rule = "r3", "retest"
+    cfg.labelling.retest_rounds, cfg.labelling.retest_n = ["r3"], 3
+    monkeypatch.setattr(store, "db_path", lambda c: tmp_path / "l.sqlite")
+    ids = [f"M3-{i:04d}" for i in range(1, 9)]
+    for s in ids:
+        store.save_label(cfg, s, "F", "not_burnt", display="aids")
+    store.save_label(cfg, "M3-0009", "F", "burnt", display="imagery", pass_no=2,
+                     burn_first_seen="2025-11-01")
+    m = review.select_review(cfg)
+    assert m["n_retest"] == 3 and {e["group"] for e in m["entries"]} == {"retest"}
+    assert all(e["pass"] == 1 for e in m["entries"])
+    assert m["entries"] == review.select_review(cfg)["entries"]  # seeded
+    sid = m["entries"][0]["sample_id"]
+    store.save_label(cfg, sid, "F", "unsure", display="aids", review_round="r3")
+    cur = store.latest_labels(cfg, 1).set_index("sample_id")
+    assert cur.label[sid] == "not_burnt"  # the re-test did not replace the final label
+    rev = review.round_rows(cfg, "r3")
+    a = review.retest_agreement(cfg, m, rev)
+    assert a["n_pairs"] == 1 and a["agreement"] == 0.0

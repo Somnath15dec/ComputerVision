@@ -308,6 +308,10 @@ def review_select(config: ConfigOpt = None) -> None:
         console.print(f"{len(m['entries'])} entries: {m['n_fast']} fast (gap <= "
                       f"{m['rule']['fast_gap_s']} s) + {m['n_control']} control drawn from "
                       f"{m['n_slow_pool']} slower labels, seed {m['rule']['seed']}")
+    elif m["rule_name"] == "retest":
+        console.print(f"{len(m['entries'])} re-test entries drawn from "
+                      f"{m['n_labels_considered']} first-showing labels, seed "
+                      f"{m['rule']['seed']} (rows never replace the current label)")
     else:
         console.print(f"{len(m['entries'])} entries: {m['n_remaining']} remaining + "
                       f"{m['n_carryover']} carryover (blind, mixed), then {m['n_dates']} "
@@ -338,6 +342,14 @@ def review_report_cmd(config: ConfigOpt = None) -> None:
     console.print("  burnt rate by week: " + ", ".join(
         f"{k} {v['burnt']}/{v['n']}" for k, v in r["burnt_rate_by_week"].items()))
     _print_agreement(r["repeat_agreement"])
+    if "retest_vs_final" in r:
+        a = r["retest_vs_final"]
+        console.print(f"[bold]re-test vs final[/bold]: {a['n_pairs']} / {a['n_entries']} "
+                      f"labelled, agreement {a.get('agreement')}, kappa {a.get('kappa')}; "
+                      f"burnt vs not (unsure dropped, n={a.get('burnt_vs_not', {}).get('n_pairs')}"
+                      f"): agreement {a.get('burnt_vs_not', {}).get('agreement')}, kappa "
+                      f"{a.get('burnt_vs_not', {}).get('kappa')}")
+        console.print(f"  confusion (final -> re-test): {a.get('confusion')}")
     console.print(f"wrote {out}")
 
 

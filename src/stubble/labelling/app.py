@@ -21,6 +21,7 @@
 * Review mode (``stubble label --review``): the frozen review queue
   (:mod:`stubble.labelling.review`), same display per entry, nothing marking the group or the
   earlier label. Review labels are appended (``review_round``); originals stay as history.
+  Re-test rounds (``retest_rounds``, r3) are stored but never replace the current label.
   Entries of the ``dates`` group (burnt in an earlier round, no burn date) come after the blind
   ones and say so, so the date can be added.
 * Autosave: every label, burn-date or note change is written to SQLite at once.
@@ -40,7 +41,7 @@ import streamlit as st
 
 from stubble.config import load_config
 from stubble.labelling.chips import strip
-from stubble.labelling.review import review_queue
+from stubble.labelling.review import review_queue, round_rows
 from stubble.labelling.store import export_geojson, label_queue, latest_labels, save_label
 from stubble.provenance import code_version
 
@@ -107,9 +108,8 @@ smp, q = load_sample(), queue(REVIEW)
 if not q:
     st.error("The review queue is empty: run `stubble review-select` first.")
     st.stop()
-_cur = latest_labels(cfg, None)
-if REVIEW:  # only this round's rows count, so the earlier label is never shown
-    _cur = _cur[_cur.review_round == ROUND]
+# in review mode only this round's rows count, so the earlier label is never shown
+_cur = round_rows(cfg, ROUND) if REVIEW else latest_labels(cfg, None)
 saved = {(r.sample_id, int(r["pass"])): r for _, r in _cur.iterrows()}
 n_q = len(q)
 orig_pos = {(it.sample_id, it.pass_no): it.position

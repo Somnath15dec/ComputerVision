@@ -19,6 +19,11 @@ Display: ``display`` records what the labeller saw: ``aids`` (chart + ΔNBR row,
 showing) or ``imagery`` (true colour + SWIR only, the hidden repeats). NULL = a label from the
 earlier tool, made without the chart; the app asks for those to be re-labelled.
 
+Labellers: the primary labeller (``PRIMARY_LABELLER``) uses ``labels.sqlite``. Any other
+labeller id (pseudonymous, e.g. ``labeller2``; no names) gets its own store
+``labels_<id>.sqlite`` and its rows carry ``labeller``, so a second labeller can never change
+the primary labels or labels v1.
+
 ``review_round`` is set on rows saved in a review round (:mod:`stubble.labelling.review`);
 rows of a re-test round (``labelling.retest_rounds``) are kept but never become current;
 ``view_seconds`` is the time from the item appearing on screen to the save.
@@ -54,24 +59,39 @@ CREATE TABLE IF NOT EXISTS labels (
     burn_last_clear_before TEXT,
     display TEXT,
     review_round TEXT,
-    view_seconds REAL
+    view_seconds REAL,
+    labeller TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_labels_sample ON labels(sample_id);
 """
 DISPLAYS = ("aids", "imagery")
 _ADDED = {"pass": "INTEGER NOT NULL DEFAULT 1", "queue_position": "INTEGER",
           "burn_first_seen": "TEXT", "burn_last_clear_before": "TEXT",
-          "display": "TEXT", "review_round": "TEXT", "view_seconds": "REAL"}
+          "display": "TEXT", "review_round": "TEXT", "view_seconds": "REAL",
+          "labeller": "TEXT"}
+PRIMARY_LABELLER = "labeller1"
+_ID_OK = set("abcdefghijklmnopqrstuvwxyz0123456789_")
 
 
-def db_path(cfg: Config) -> Path:
-    """Path of the append-only SQLite label store."""
-    return cfg.path("labels", "labels.sqlite")
+def check_labeller(labeller: str | None) -> str | None:
+    """None for the primary labeller, else the validated pseudonymous id."""
+    if labeller in (None, "", PRIMARY_LABELLER):
+        return None
+    if not set(labeller) <= _ID_OK or len(labeller) > 32:
+        raise ValueError("labeller id: lowercase letters, digits, underscore (no names)")
+    return labeller
 
 
-def connect(cfg: Config) -> sqlite3.Connection:
-    """Open the label store, creating the schema and adding newer columns if needed."""
-    p = db_path(cfg)
+def db_path(cfg: Config, labeller: str | None = None) -> Path:
+    """Path of the append-only SQLite label store (one per non-primary labeller)."""
+    lab = check_labeller(labeller)
+    return cfg.path("labels", "labels.sqlite" if lab is None else f"labels_{lab}.sqlite")
+
+
+def connect(cfg: Config, labeller: str | None = None) -> sqlite3.Connection:
+    """Open a labeller's store, creating the schema and adding newer columns if needed."""
+    lab = check_labeller(labeller)
+    p = db_path(cfg) if lab is None else db_path(cfg, lab)
     p.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(p)
     con.executescript(SCHEMA)
@@ -87,7 +107,8 @@ def save_label(cfg: Config, sample_id: str, field_id: str, label: str, note: str
                code_version: str | None = None, *, pass_no: int = 1,
                queue_position: int | None = None, burn_first_seen: str | None = None,
                burn_last_clear_before: str | None = None, display: str | None = None,
-               review_round: str | None = None, view_seconds: float | None = None) -> None:
+               review_round: str | None = None, view_seconds: float | None = None,
+               labeller: str | None = None) -> None:
     """Append a label row (re-labelling keeps history; the latest row per pass counts)."""
     allowed = [*cfg.labelling.classes, *cfg.labelling.legacy_classes]
     if label not in allowed:
@@ -98,23 +119,26 @@ def save_label(cfg: Config, sample_id: str, field_id: str, label: str, note: str
         raise ValueError(f"display must be one of {DISPLAYS}")
     if label != "burnt":
         burn_first_seen = burn_last_clear_before = None
-    con = connect(cfg)
+    lab = check_labeller(labeller)
+    con = connect(cfg, lab)
     try:
         with con:
             con.execute(
                 "INSERT INTO labels (sample_id, field_id, label, note, before_date, after_date, "
                 "created_utc, code_version, pass, queue_position, burn_first_seen, "
-                "burn_last_clear_before, display, review_round, view_seconds) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "burn_last_clear_before, display, review_round, view_seconds, labeller) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (sample_id, field_id, label, note or None, before, after,
                  datetime.now(UTC).isoformat(timespec="seconds"), code_version, pass_no,
                  queue_position, burn_first_seen, burn_last_clear_before, display,
-                 review_round, None if view_seconds is None else round(view_seconds, 2)))
+                 review_round, None if view_seconds is None else round(view_seconds, 2),
+                 lab))
     finally:
         con.close()
 
 
-def latest_labels(cfg: Config, pass_no: int | None = 1) -> pd.DataFrame:
+def latest_labels(cfg: Config, pass_no: int | None = 1, labeller: str | None = None
+                  ) -> pd.DataFrame:
     """One row per labelled queue entry (its most recent label); ``pass_no=None`` = both.
 
     Rows of re-test rounds (``labelling.retest_rounds``) are ignored: a re-test measures
@@ -123,7 +147,7 @@ def latest_labels(cfg: Config, pass_no: int | None = 1) -> pd.DataFrame:
     rt = list(cfg.labelling.retest_rounds)
     where = (f"WHERE review_round IS NULL OR review_round NOT IN ({','.join('?' * len(rt))}) "
              if rt else "")
-    con = connect(cfg)
+    con = connect(cfg, labeller)
     try:
         df = pd.read_sql_query(
             "SELECT l.* FROM labels l JOIN (SELECT sample_id, pass, MAX(id) AS id FROM labels "
@@ -135,9 +159,9 @@ def latest_labels(cfg: Config, pass_no: int | None = 1) -> pd.DataFrame:
     return df if pass_no is None else df[df["pass"] == pass_no].reset_index(drop=True)
 
 
-def all_labels(cfg: Config) -> pd.DataFrame:
-    """Every stored row (the full history), oldest first, with ``label_3``."""
-    con = connect(cfg)
+def all_labels(cfg: Config, labeller: str | None = None) -> pd.DataFrame:
+    """Every stored row of a labeller (the full history), oldest first, with ``label_3``."""
+    con = connect(cfg, labeller)
     try:
         df = pd.read_sql_query("SELECT * FROM labels ORDER BY id", con)
     finally:

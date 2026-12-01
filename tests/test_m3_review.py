@@ -4,6 +4,7 @@ import json
 from collections import Counter
 
 import pandas as pd
+import pytest
 
 from stubble.config import load_config
 from stubble.labelling import review, store
@@ -140,3 +141,32 @@ def test_retest_rows_never_replace_current(tmp_path, monkeypatch):
     rev = review.round_rows(cfg, "r3")
     a = review.retest_agreement(cfg, m, rev)
     assert a["n_pairs"] == 1 and a["agreement"] == 0.0
+
+
+def test_second_labeller_own_store_and_agreement(tmp_path, monkeypatch):
+    from stubble.labelling import agreement
+
+    cfg = load_config()
+    cfg.labelling.review_round, cfg.labelling.review_rule = "r3", "retest"
+    cfg.labelling.retest_rounds, cfg.labelling.retest_n = ["r3"], 6
+    monkeypatch.setattr(type(cfg), "path", lambda self, key, *parts: tmp_path.joinpath(*parts))
+    ids = [f"M3-{i:04d}" for i in range(1, 7)]
+    for k, s in enumerate(ids):
+        store.save_label(cfg, s, "F", "burnt" if k % 2 else "not_burnt", display="aids")
+    m = review.select_review(cfg)
+    review.manifest_path(cfg).write_text(json.dumps(m), encoding="utf-8")
+    for e in m["entries"]:
+        store.save_label(cfg, e["sample_id"], "F", "burnt", display="aids", review_round="r3")
+        store.save_label(cfg, e["sample_id"], "F", "burnt", display="aids", review_round="r3",
+                         labeller="labeller2")
+    assert (tmp_path / "labels_labeller2.sqlite").exists()
+    # the second labeller never touches the primary store or the current labels
+    assert store.latest_labels(cfg, 1).label.tolist().count("burnt") == 3
+    assert store.all_labels(cfg).labeller.isna().all()
+    assert (store.all_labels(cfg, "labeller2").labeller == "labeller2").all()
+    r = agreement.labeller_agreement(cfg, "labeller2")
+    assert r["labelled"] == {"labeller1_final": 6, "labeller1_r3": 6, "labeller2": 6}
+    assert r["pairs"]["labeller1_r3 vs labeller2"]["agreement"] == 1.0
+    assert r["pairs"]["labeller1_final vs labeller2"]["agreement"] == 0.5
+    with pytest.raises(ValueError):
+        store.check_labeller("Jane Doe")

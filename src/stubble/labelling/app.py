@@ -42,7 +42,13 @@ import streamlit as st
 from stubble.config import load_config
 from stubble.labelling.chips import strip
 from stubble.labelling.review import review_queue, round_rows
-from stubble.labelling.store import export_geojson, label_queue, latest_labels, save_label
+from stubble.labelling.store import (
+    check_labeller,
+    export_geojson,
+    label_queue,
+    latest_labels,
+    save_label,
+)
 from stubble.provenance import code_version
 
 st.set_page_config(page_title="Stubble labelling (M3)", layout="wide")
@@ -51,6 +57,13 @@ lc = cfg.labelling
 classes = lc.classes
 REVIEW = "--review" in sys.argv
 ROUND = lc.review_round if REVIEW else None
+# second labeller: own store (labels_<id>.sqlite), review queue only, nothing of labeller 1 shown
+LABELLER = (sys.argv[sys.argv.index("--labeller") + 1]
+            if "--labeller" in sys.argv else None)
+LABELLER = check_labeller(LABELLER)
+if LABELLER is not None and not REVIEW:
+    st.error("A second labeller only labels the frozen review queue (use --review).")
+    st.stop()
 
 
 @st.cache_resource
@@ -109,7 +122,7 @@ if not q:
     st.error("The review queue is empty: run `stubble review-select` first.")
     st.stop()
 # in review mode only this round's rows count, so the earlier label is never shown
-_cur = round_rows(cfg, ROUND) if REVIEW else latest_labels(cfg, None)
+_cur = round_rows(cfg, ROUND, LABELLER) if REVIEW else latest_labels(cfg, None)
 saved = {(r.sample_id, int(r["pass"])): r for _, r in _cur.iterrows()}
 n_q = len(q)
 orig_pos = {(it.sample_id, it.pass_no): it.position
@@ -167,7 +180,7 @@ def _save(pos: int, label: str, days: list[date], advance: bool, gate: bool = Tr
                pass_no=it.pass_no, queue_position=orig_pos.get((it.sample_id, it.pass_no), pos),
                burn_first_seen=first, burn_last_clear_before=prev,
                display="aids" if shows_aids(it.pass_no) else "imagery", review_round=ROUND,
-               view_seconds=_elapsed() if gate else None)
+               view_seconds=_elapsed() if gate else None, labeller=LABELLER)
     st.toast(f"item {pos + 1}: saved {label}")
     if advance:
         go(1)
@@ -182,7 +195,8 @@ def _resave(pos: int, days: list[date]) -> None:
 
 # ---------------------------------------------------------------------------- sidebar
 n_done = sum(is_done(it.sample_id, it.pass_no) for it in q)
-st.sidebar.markdown((f"**Review round {ROUND}**  \n" if REVIEW else "")
+st.sidebar.markdown((f"**Labeller: {LABELLER}**  \n" if LABELLER else "")
+                    + (f"**Review round {ROUND}**  \n" if REVIEW else "")
                     + f"**{n_done} / {n_q} labelled**")
 st.sidebar.progress(n_done / max(n_q, 1))
 st.sidebar.button("Next unlabelled", on_click=lambda: go_to(first_unlabelled()),
@@ -194,7 +208,7 @@ st.sidebar.number_input("Go to item", 1, n_q, value=st.session_state.pos + 1,
 st.sidebar.markdown(
     "**Keys**  \n" + "  \n".join(f"`{i + 1}` {c}" for i, c in enumerate(classes))
     + "  \n`←` / `→` previous / next  \n`N` next unlabelled")
-if st.sidebar.button("Export labels"):
+if LABELLER is None and st.sidebar.button("Export labels"):
     p, agr = export_geojson(cfg)
     st.sidebar.success(f"wrote {p.name} ({agr['n_pairs']} repeat pairs so far)")
 

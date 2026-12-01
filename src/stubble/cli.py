@@ -284,8 +284,15 @@ def sample_m3(config: ConfigOpt = None, force: bool = False, verbose: bool = Fal
 
 @app.command()
 def label(config: ConfigOpt = None, port: int = 8501,
-          review: bool = typer.Option(False, help="label the frozen review queue")) -> None:
-    """M3: open the labelling tool (Streamlit) in the browser."""
+          review: bool = typer.Option(False, help="label the frozen review queue"),
+          labeller: str = typer.Option("", help="second-labeller id (own store, review only), "
+                                             "e.g. labeller2; never a name")) -> None:
+    """M3: start the labelling tool (Streamlit, headless) at http://localhost:<port>."""
+    from stubble.labelling.store import check_labeller
+
+    lab = check_labeller(labeller or None)
+    if lab is not None and not review:
+        raise typer.BadParameter("a second labeller only labels the review queue: add --review")
     import subprocess
     import sys
     from pathlib import Path
@@ -293,7 +300,8 @@ def label(config: ConfigOpt = None, port: int = 8501,
     app_py = Path(__file__).parent / "labelling" / "app.py"
     subprocess.run([sys.executable, "-m", "streamlit", "run", str(app_py),
                     "--server.port", str(port), "--server.headless", "true",  # no email prompt
-                    "--", *(["--review"] if review else [])],
+                    "--", *(["--review"] if review else []),
+                    *(["--labeller", lab] if lab else [])],
                    check=False)
 
 
@@ -534,3 +542,26 @@ def m4_report_cmd(config: ConfigOpt = None) -> None:
     """M4: rebuild results.json, REPORT.md and figures from the saved run (no retraining)."""
     cfg = _setup(config, False)
     _m4_report(cfg, cfg.root / "reports" / "m4")
+
+
+@app.command("labeller-agreement")
+def labeller_agreement_cmd(config: ConfigOpt = None, labeller: str = "labeller2") -> None:
+    """Kappa between labeller1-final, labeller1-r3 and a second labeller on the r3 items."""
+    import json
+
+    from stubble.labelling.agreement import labeller_agreement
+
+    cfg = _setup(config, False)
+    r = labeller_agreement(cfg, labeller)
+    out = cfg.path("labels", "labeller_agreement.json")
+    out.write_text(json.dumps(r, indent=1, default=str), encoding="utf-8")
+    console.print(f"labelled of {r['n_items']}: {r['labelled']}; burnt rate {r['burnt_rate']}")
+    for k, v in r["pairs"].items():
+        if not v.get("n"):
+            console.print(f"{k}: no overlapping labels yet")
+            continue
+        bn = v["burnt_vs_not"]
+        console.print(f"{k}: n {v['n']}, agreement {v['agreement']}, kappa {v['kappa']} "
+                      f"{v['kappa_ci95']}; burnt vs not n {bn['n']}, kappa {bn['kappa']} "
+                      f"{bn['kappa_ci95']}")
+    console.print(f"wrote {out}")

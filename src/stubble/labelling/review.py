@@ -215,10 +215,10 @@ def _ci(k: int, n: int) -> list[float] | None:
     return [round(float(c - h), 3), round(float(c + h), 3)]
 
 
-def round_rows(cfg: Config, rnd: str) -> pd.DataFrame:
+def round_rows(cfg: Config, rnd: str, labeller: str | None = None) -> pd.DataFrame:
     """Latest row of round ``rnd`` per ``(sample_id, pass)``, indexed by that key (stable
-    even after a later round supersedes it)."""
-    rows = all_labels(cfg)
+    even after a later round supersedes it); ``labeller`` selects the store."""
+    rows = all_labels(cfg, labeller)
     rows = rows[rows.review_round == rnd].drop_duplicates(["sample_id", "pass"], keep="last")
     rows.index = pd.Index(list(zip(rows.sample_id, rows["pass"].astype(int), strict=True)))
     return rows

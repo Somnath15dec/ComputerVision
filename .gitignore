@@ -9,3 +9,6 @@ __pycache__/
 # deploy package (small precomputed files for the dashboard)
 !/deploy/data/
 /models/
+
+# photo-check demo: labelled eval photos stay local
+/photo_app/eval/

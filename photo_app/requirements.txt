@@ -1,0 +1,7 @@
+# Photo-check demo only (Hugging Face Space, CPU). Separate from the project and dashboard
+# requirements. CPU-only torch wheel from the PyTorch index.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.14.1+cpu
+transformers==5.22.2
+gradio==6.31.0
+pillow==12.3.0

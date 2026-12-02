@@ -10,15 +10,16 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import altair as alt
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
 import streamlit.components.v1 as components
+from fastdeck import CompactDeck
 
 APP = Path(__file__).resolve().parent
 DATA = APP.parent / "deploy" / "data"
 HERO_HEIGHT = 760
+LOADER_STEPS = ("Loading burn-area estimates…", "Loading VIIRS hotspots…", "Drawing the map…")
 AREA = "M2.1 candidate burnt area (unvalidated estimate)"
 DISCLAIMER = ("**Research prototype.** Burnt areas are unvalidated satellite estimates for "
               "decision support only. They are not evidence that any person or field burned "
@@ -33,16 +34,104 @@ st.set_page_config(page_title="Stubble burn-area audit: Sangrur 2025", layout="w
                    page_icon=":fire:")
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)
 def load_json(name: str) -> dict:
-    """Read a JSON file from deploy/data (cached)."""
+    """Read a JSON file from deploy/data (cached; each call gets its own copy)."""
     return json.loads((DATA / name).read_text("utf-8"))
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)
 def load_csv(name: str) -> pd.DataFrame:
     """Read a CSV file from deploy/data (cached)."""
     return pd.read_csv(DATA / name)
+
+
+@st.cache_data(show_spinner=False)
+def load_bytes(name: str) -> bytes:
+    """Read a binary file (figure) from deploy/data (cached)."""
+    return (DATA / name).read_bytes()
+
+
+@st.cache_data(show_spinner=False)
+def base_data() -> tuple[dict, pd.DataFrame, dict[str, str]]:
+    """summary.json, weekly.csv and the week labels used by every page."""
+    weekly = load_csv("weekly.csv")
+    week_label = {r.week: f"{r.week} ({pd.Timestamp(r.start):%d %b}-{pd.Timestamp(r.end):%d %b})"
+                  for r in weekly.itertuples()}
+    return load_json("summary.json"), weekly, week_label
+
+
+@st.cache_resource(show_spinner=False)
+def polygons() -> list[dict]:
+    """Largest M2.1 candidate polygons with their week colour. Shared and read-only: the file is
+    7.9 MB, so it is parsed once per process instead of copied out of st.cache_data each rerun."""
+    feats = json.loads((DATA / "m21_polygons_top.geojson").read_text("utf-8"))["features"]
+    for f in feats:
+        f["properties"]["color"] = WEEK_COLORS[f["properties"]["week"]]
+    return feats
+
+
+@st.cache_resource(show_spinner=False)
+def hotspots() -> list[dict]:
+    """FIRMS VIIRS hotspot features (shared, read-only)."""
+    return json.loads((DATA / "firms_hotspots.geojson").read_text("utf-8"))["features"]
+
+
+@st.cache_resource(show_spinner=False, max_entries=32)
+def build_deck(wsel: tuple[str, ...], show_poly: bool, show_pts: bool, show_fire: bool,
+               show_lab: bool) -> CompactDeck:
+    """The map for one week selection and layer choice, serialised once (shared, read-only)."""
+    layers = [pdk.Layer("GeoJsonLayer", load_json("aoi.geojson"), stroked=True, filled=False,
+                        get_line_color=[200, 205, 215], line_width_min_pixels=1.5)]
+    if show_poly:
+        feats = [f for f in polygons() if f["properties"]["week"] in wsel]
+        layers.append(pdk.Layer(
+            "GeoJsonLayer", {"type": "FeatureCollection", "features": feats}, pickable=True,
+            stroked=False, filled=True, get_fill_color="properties.color", opacity=0.75))
+    if show_pts:
+        p = load_csv("m21_centroids.csv")
+        p = p[p.week.isin(wsel)].copy()
+        p["color"] = p.week.map(WEEK_COLORS)
+        layers.append(pdk.Layer("ScatterplotLayer", p.to_dict(orient="records"),
+                                get_position=["lon", "lat"], get_fill_color="color",
+                                get_radius=40, radius_min_pixels=1, opacity=0.6))
+    if show_fire:
+        ff = [f for f in hotspots() if f["properties"].get("week") in wsel]
+        layers.append(pdk.Layer(
+            "GeoJsonLayer", {"type": "FeatureCollection", "features": ff}, pickable=True,
+            get_fill_color=[30, 136, 229, 230], get_line_color=[255, 255, 255],
+            point_radius_min_pixels=4, get_point_radius=180, line_width_min_pixels=1))
+    if show_lab:
+        lab = load_json("labelled_sample.geojson")
+        cmap = {"burnt": [0, 0, 0], "not_burnt": [0, 158, 115], "unsure": [150, 150, 150]}
+        for f in lab["features"]:
+            f["properties"]["color"] = cmap.get(f["properties"]["label"], [150, 150, 150])
+        layers.append(pdk.Layer("GeoJsonLayer", lab, pickable=True,
+                                get_fill_color="properties.color", point_radius_min_pixels=5,
+                                get_point_radius=150, get_line_color=[255, 255, 255],
+                                line_width_min_pixels=1))
+    tip = {"html": "<b>{field_id}{sample_id}</b> {week}<br/>area {area_ha} ha · detected "
+                   "{detected_window}<br/>{status}<br/>hotspot {acq_date_ist} {acq_time_ist} "
+                   "{sensor}<br/>label {label} {burn_first_seen}",
+           "style": {"fontSize": "12px"}}
+    deck = CompactDeck(layers=layers, map_style=None, tooltip=tip,
+                       initial_view_state=pdk.ViewState(latitude=30.14, longitude=75.88,
+                                                        zoom=9.2))
+    deck.to_json()  # serialise now, inside the cache
+    return deck
+
+
+@st.cache_data(show_spinner=False)
+def loader_html() -> str:
+    """Map-page loader (app/loader.html, pure CSS/SVG) joined onto one line for st.markdown."""
+    return "".join(line.strip() for line in (APP / "loader.html").read_text("utf-8").splitlines())
+
+
+def loader_step(status, text: str) -> None:
+    """Show a loader status line (no-op when the loader is not shown)."""
+    if status is not None:
+        status.markdown(f'<div class="sbl-st" role="status" aria-live="polite">{text}</div>',
+                        unsafe_allow_html=True)
 
 
 CSS = """
@@ -72,28 +161,33 @@ h2, h3 { margin-top: 1.4rem; padding-left: 0.6rem; border-left: 3px solid #E8693
 st.markdown(CSS, unsafe_allow_html=True)
 
 
-@st.cache_data
+@st.cache_data(show_spinner=False)
 def hero_html(burnt_ha: float, hotspots: int) -> str:
     """Landing hero (app/hero.html) with its counters filled from deploy/data."""
     html = (APP / "hero.html").read_text("utf-8")
     return html.replace("__BURNT_HA__", f"{burnt_ha:.0f}").replace("__HOTSPOTS__", str(hotspots))
 
 
-summary = load_json("summary.json")
-m5 = summary["m5lite"]
-weekly = load_csv("weekly.csv")
-weeks = weekly.week.tolist()
-week_label = {r.week: f"{r.week} ({pd.Timestamp(r.start):%d %b}-{pd.Timestamp(r.end):%d %b})"
-              for r in weekly.itertuples()}
-
-page = st.sidebar.radio("Page", ["Map", "Weekly comparison", "Method & limitations"])
+page =st.sidebar.radio("Page", ["Map", "Weekly comparison", "Method & limitations"])
 st.sidebar.caption("Sangrur district, Punjab · 1 Oct - 30 Nov 2025 · Sentinel-2 / Sentinel-1 "
                    "burnt-area estimate vs NASA FIRMS VIIRS hotspots.")
 
 
 # ------------------------------------------------------------------------------------ map
 def map_page() -> None:
-    """Map page: week slider, metrics, pydeck layers and the per-cell table."""
+    """Map page: loader, hero, week slider, metrics, pydeck layers and the per-cell table."""
+    # The placeholder always exists (an empty element takes no space), so the elements below keep
+    # their positions on reruns; the loader is drawn only until the session's first map is ready.
+    placeholder = st.empty()
+    status = None
+    if not st.session_state.get("map_ready"):
+        with placeholder.container():
+            st.markdown(loader_html(), unsafe_allow_html=True)
+            status = st.empty()
+    loader_step(status, LOADER_STEPS[0])
+    summary, weekly, week_label = base_data()
+    m5 = summary["m5lite"]
+    weeks = weekly.week.tolist()
     components.html(hero_html(m5["season_burnt_ha"], m5["season_hotspots"]),
                     height=HERO_HEIGHT)
     st.title("Stubble burn-area audit: Sangrur 2025")
@@ -113,54 +207,23 @@ def map_page() -> None:
     k1, k2, k3 = st.columns(3)
     k1.metric(AREA, f"{ha:,.0f} ha")
     k2.metric("VIIRS hotspot detections (S-NPP + NOAA-20)", f"{hs:,}")
-    views = pd.Series([f["properties"]["mean_clear_views"] for f in
-                       load_json("grid_week_summary.geojson")["features"]]).dropna()
+    grid = load_json("grid_week_summary.geojson")
+    views = pd.Series([f["properties"]["mean_clear_views"] for f in grid["features"]]).dropna()
     k3.metric("Clear Sentinel-2 views (median per cell)", f"{views.median():.1f}",
               help="Season-wide, not per week: per 5 km cell, the mean number of clear "
                    "Sentinel-2 views of its M2.1 candidate polygons; median over cells. Fewer "
                    "views mean wider burn-date windows and less certain estimates.")
 
-    layers = [pdk.Layer("GeoJsonLayer", load_json("aoi.geojson"), stroked=True, filled=False,
-                        get_line_color=[200, 205, 215], line_width_min_pixels=1.5)]
-    if show_poly:
-        poly = load_json("m21_polygons_top.geojson")
-        feats = [f for f in poly["features"] if f["properties"]["week"] in wsel]
-        for f in feats:
-            f["properties"]["color"] = WEEK_COLORS[f["properties"]["week"]]
-        layers.append(pdk.Layer(
-            "GeoJsonLayer", {"type": "FeatureCollection", "features": feats}, pickable=True,
-            stroked=False, filled=True, get_fill_color="properties.color", opacity=0.75))
+    polygons()
     if show_pts:
-        p = load_csv("m21_centroids.csv")
-        p = p[p.week.isin(wsel)].copy()
-        p["color"] = p.week.map(WEEK_COLORS)
-        layers.append(pdk.Layer("ScatterplotLayer", p, get_position=["lon", "lat"],
-                                get_fill_color="color", get_radius=40, radius_min_pixels=1,
-                                opacity=0.6))
-    if show_fire:
-        fire = load_json("firms_hotspots.geojson")
-        ff = [f for f in fire["features"] if f["properties"].get("week") in wsel]
-        layers.append(pdk.Layer(
-            "GeoJsonLayer", {"type": "FeatureCollection", "features": ff}, pickable=True,
-            get_fill_color=[30, 136, 229, 230], get_line_color=[255, 255, 255],
-            point_radius_min_pixels=4, get_point_radius=180, line_width_min_pixels=1))
-    if show_lab:
-        lab = load_json("labelled_sample.geojson")
-        cmap = {"burnt": [0, 0, 0], "not_burnt": [0, 158, 115], "unsure": [150, 150, 150]}
-        for f in lab["features"]:
-            f["properties"]["color"] = cmap.get(f["properties"]["label"], [150, 150, 150])
-        layers.append(pdk.Layer("GeoJsonLayer", lab, pickable=True,
-                                get_fill_color="properties.color", point_radius_min_pixels=5,
-                                get_point_radius=150, get_line_color=[255, 255, 255],
-                                line_width_min_pixels=1))
-    tip = {"html": "<b>{field_id}{sample_id}</b> {week}<br/>area {area_ha} ha · detected "
-                   "{detected_window}<br/>{status}<br/>hotspot {acq_date_ist} {acq_time_ist} "
-                   "{sensor}<br/>label {label} {burn_first_seen}",
-           "style": {"fontSize": "12px"}}
-    st.pydeck_chart(pdk.Deck(layers=layers, map_style=None, tooltip=tip,
-                             initial_view_state=pdk.ViewState(latitude=30.14, longitude=75.88,
-                                                              zoom=9.2)),
+        load_csv("m21_centroids.csv")
+    loader_step(status, LOADER_STEPS[1])
+    hotspots()
+    loader_step(status, LOADER_STEPS[2])
+    st.pydeck_chart(build_deck(tuple(wsel), show_poly, show_pts, show_fire, show_lab),
                     height=620)
+    placeholder.empty()
+    st.session_state["map_ready"] = True
     pm = summary["polygons"]
     st.caption(
         f"Polygons: {AREA}, coloured by week (light = early October, dark = late November). "
@@ -175,7 +238,6 @@ def map_page() -> None:
         for i, (w, c) in enumerate(WEEK_COLORS.items())), unsafe_allow_html=True)
 
     st.subheader("Per 5 km cell")
-    grid = load_json("grid_week_summary.geojson")
     rows = []
     for f in grid["features"]:
         p = f["properties"]
@@ -191,6 +253,10 @@ def map_page() -> None:
 # --------------------------------------------------------------------------------- weekly
 def weekly_page() -> None:
     """Weekly comparison page: area vs hotspot chart, IST-hour chart, grid maps."""
+    import altair as alt  # only this page draws Altair charts; keeps it off the Map page's path
+
+    summary, weekly, week_label = base_data()
+    m5 = summary["m5lite"]
     st.title("Our burnt-area estimate vs FIRMS hotspots, per week")
     w = weekly.copy()
     w["label"] = w.week.map(week_label)
@@ -228,13 +294,13 @@ def weekly_page() -> None:
         "missed.")
 
     st.subheader("Per cell: estimate vs hotspots")
-    st.image(str(DATA / "figures" / "grid_maps.png"),
+    st.image(load_bytes("figures/grid_maps.png"),
              caption=f"Left: {AREA} per 5 km cell. Middle: VIIRS hotspots. Right: hotspot share "
                      "minus area share (red = fewer hotspots than the cell's share of the "
                      "estimate). A mismatch is a prompt for field checks, not a finding about "
                      "any village.")
     c = st.columns(2)
-    c[0].image(str(DATA / "figures" / "cell_scatter.png"),
+    c[0].image(load_bytes("figures/cell_scatter.png"),
                caption=f"Per cell: {AREA} vs hotspots (Spearman "
                        f"{m5['cell_spearman_burnt_vs_hotspots']}).")
     reg = pd.DataFrame(m5["region"]).rename(columns={"burnt_ha": f"{AREA}, ha"})
@@ -246,6 +312,8 @@ def weekly_page() -> None:
 # --------------------------------------------------------------------------------- method
 def method_page() -> None:
     """Method & limitations page: disclaimer, method, validation numbers, ethics."""
+    summary = base_data()[0]
+    m5 = summary["m5lite"]
     lb = summary["labels"]
     ra = lb["repeat_agreement"]
     ce = ra.get("chart_effect") or {}
@@ -329,8 +397,10 @@ Decision support only: no contacting anyone, no fines, no automated enforcement.
 candidate is `pending_field_verification` until a human checks it. Fields have synthetic IDs
 derived from geometry; no owner names, phone numbers or land records are used.
 """)
-    st.image(str(DATA / "figures" / "random_candidates_rgb.png"),
+    st.image(load_bytes("figures/random_candidates_rgb.png"),
              caption="Random M2.1 candidates (true colour before / after); for illustration.")
+    st.caption("First visit after idle may show Streamlit's wake-up screen for ~1 minute (free "
+               "hosting).")
 
 
 {"Map": map_page, "Weekly comparison": weekly_page,

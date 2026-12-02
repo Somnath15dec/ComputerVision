@@ -1,7 +1,12 @@
-"""Zero-shot photo check: prompts, likelihood band and verdict (no torch / gradio imports).
+"""Zero-shot photo check: prompts, two-stage logic and likelihood band (no torch / gradio).
 
-The model is anything that maps (image, prompts) to one probability per prompt, so the logic
-here is tested with a dummy model and the CLIP wrapper in ``app.py`` stays thin.
+Stage 1 asks whether the photo is an outdoor farm field: softmax over a group of field
+prompts and a group of non-field prompts, summed per group. It passes only if the field group
+wins and has at least ``FIELD_MIN``. Stage 2 (only after a pass) scores the four field classes
+and turns the burnt share into a Low / Medium / High band.
+
+The model is anything that maps (image, prompts) to one probability per prompt, so this logic
+is tested with a dummy model and the CLIP wrapper in ``clip_model.py`` stays thin.
 """
 
 from __future__ import annotations
@@ -9,21 +14,40 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-# (class key, CLIP prompt). Order is the order of the bar chart and of the eval folders.
+# Stage 1: is it an outdoor farm field?
+FIELD_PROMPTS: list[str] = [
+    "a photo of an agricultural field",
+    "farmland seen from above",
+    "a crop field outdoors",
+]
+NONFIELD_PROMPTS: list[str] = [
+    "a chart or graph",
+    "a screenshot of a computer screen",
+    "a document or text",
+    "an indoor room",
+    "a person or selfie",
+    "a road or street",
+    "a building",
+    "a satellite radar image",
+    "a map",
+]
+GATE_PROMPTS: list[str] = FIELD_PROMPTS + NONFIELD_PROMPTS
+FIELD_MIN = 0.6
+
+# Stage 2: (class key, CLIP prompt). Order = bar chart order.
 CLASSES: list[tuple[str, str]] = [
     ("burnt", "burnt field with black ash"),
     ("stubble", "harvested field with straw stubble"),
     ("ploughed", "freshly ploughed brown soil"),
     ("green", "green crop field"),
-    ("not_field", "not a farm field"),
 ]
 KEYS: list[str] = [k for k, _ in CLASSES]
 PROMPTS: list[str] = [p for _, p in CLASSES]
-BURNT, NOT_FIELD = "burnt", "not_field"
-FARM_KEYS: list[str] = [k for k in KEYS if k != NOT_FIELD]
+BURNT = "burnt"
+NOT_FIELD = "not_field"  # label used for a stage-1 rejection (eval folders, confusion matrix)
 
-# Band thresholds on the burnt share among the four farm-field classes. With four classes a
-# share of 0.25 means "no preference", so Low is below chance, High is a clear majority.
+# Band thresholds on the burnt share among the four field classes. With four classes a share
+# of 0.25 means "no preference", so Low is below chance, High is a clear majority.
 MEDIUM_FROM = 0.25
 HIGH_FROM = 0.50
 
@@ -34,13 +58,33 @@ Model = Callable[[object, Sequence[str]], Sequence[float]]
 
 @dataclass(frozen=True)
 class Assessment:
-    """Result of one photo: per-class scores, the winning class, band and message."""
+    """Result of one photo."""
 
-    scores: dict[str, float]  # class key -> probability (sums to 1 over all five)
-    top: str  # winning class key
-    burnt_share: float | None  # burnt / (sum of farm classes); None when not a field
-    band: str | None  # "Low" / "Medium" / "High"; None when not a field
+    field_prob: float  # stage 1: summed probability of the field prompts
+    nonfield_prob: float  # stage 1: summed probability of the non-field prompts
+    is_field: bool  # stage 1 passed
+    scores: dict[str, float] | None  # stage 2 class probabilities; None if stage 1 failed
+    top: str  # winning stage-2 class, or NOT_FIELD
+    burnt_share: float | None  # burnt / sum of the four classes; None if stage 1 failed
+    band: str | None  # "Low" / "Medium" / "High"; None if stage 1 failed
     message: str
+
+
+def _normalise(probs: Sequence[float], n: int) -> list[float]:
+    if len(probs) != n:
+        raise ValueError(f"expected {n} scores, got {len(probs)}")
+    total = float(sum(probs))
+    if total <= 0:
+        raise ValueError("scores must have a positive sum")
+    return [float(p) / total for p in probs]
+
+
+def gate(probs: Sequence[float]) -> tuple[float, float, bool]:
+    """Stage 1 from one probability per ``GATE_PROMPTS``: (field, non-field, passed)."""
+    p = _normalise(probs, len(GATE_PROMPTS))
+    field = sum(p[: len(FIELD_PROMPTS)])
+    nonfield = sum(p[len(FIELD_PROMPTS):])
+    return field, nonfield, field > nonfield and field >= FIELD_MIN
 
 
 def band_for(burnt_share: float) -> str:
@@ -54,31 +98,27 @@ def band_for(burnt_share: float) -> str:
     return "Low"
 
 
-def burnt_share(scores: dict[str, float]) -> float:
-    """Burnt score relative to the other farm-field classes (not-a-field left out)."""
-    farm = sum(scores[k] for k in FARM_KEYS)
-    return scores[BURNT] / farm if farm > 0 else 0.0
-
-
-def assess_scores(probs: Sequence[float]) -> Assessment:
-    """Turn one probability per prompt (in ``PROMPTS`` order) into an assessment."""
-    if len(probs) != len(KEYS):
-        raise ValueError(f"expected {len(KEYS)} scores, got {len(probs)}")
-    total = float(sum(probs))
-    if total <= 0:
-        raise ValueError("scores must have a positive sum")
-    scores = {k: float(p) / total for k, p in zip(KEYS, probs, strict=True)}
+def assess_scores(gate_probs: Sequence[float],
+                  class_probs: Sequence[float] | None) -> Assessment:
+    """Assessment from stage-1 probabilities and (if stage 1 passed) stage-2 probabilities."""
+    field, nonfield, ok = gate(gate_probs)
+    if not ok:
+        return Assessment(field, nonfield, False, None, NOT_FIELD, None, None, CANT_ASSESS)
+    if class_probs is None:
+        raise ValueError("stage 1 passed: stage-2 scores are required")
+    scores = dict(zip(KEYS, _normalise(class_probs, len(KEYS)), strict=True))
     top = max(KEYS, key=lambda k: scores[k])
-    if top == NOT_FIELD:
-        return Assessment(scores, top, None, None, CANT_ASSESS)
-    share = burnt_share(scores)
+    share = scores[BURNT]  # already normalised over the four field classes
     band = band_for(share)
     msg = (f"Likelihood that this field is burnt: **{band}** "
-           f"(burnt share among field classes {share:.0%}; closest description: "
-           f"\"{dict(CLASSES)[top]}\").")
-    return Assessment(scores, top, share, band, msg)
+           f"(burnt share {share:.0%}; closest description: \"{dict(CLASSES)[top]}\"; "
+           f"field check {field:.0%}).")
+    return Assessment(field, nonfield, True, scores, top, share, band, msg)
 
 
 def assess(image: object, model: Model) -> Assessment:
-    """Score ``image`` with ``model`` on all prompts and assess the result."""
-    return assess_scores(model(image, PROMPTS))
+    """Run stage 1 and, only if it passes, stage 2 on ``image``."""
+    g = list(model(image, GATE_PROMPTS))
+    if not gate(g)[2]:
+        return assess_scores(g, None)
+    return assess_scores(g, list(model(image, PROMPTS)))

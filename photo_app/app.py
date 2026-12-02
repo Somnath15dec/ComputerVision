@@ -14,13 +14,14 @@ import gradio as gr
 import pandas as pd
 from clip_model import MODEL_ID, ClipScorer
 from PIL import Image
-from scoring import CLASSES, assess
+from scoring import CLASSES, Assessment, assess
 
 MAX_MB = 10
 ALLOWED_FORMATS = {"JPEG", "PNG", "MPO"}  # MPO = JPEG variant some phones write
 
 DISCLAIMER = f"""
-**Zero-shot demo only.** This uses CLIP (`{MODEL_ID}`) with five text descriptions; it was
+**Zero-shot demo only.** This uses CLIP (`{MODEL_ID}`) with short text descriptions: first
+"is this an outdoor farm field?", then burnt / harvested / ploughed / green. It was
 **not trained or validated on Punjab fields** and can be wrong in either direction (shadows,
 dark soil, wet fields and burnt-looking crops fool it). It is **not evidence about any person
 or field** and must not be used to accuse anyone. **Uploads are not stored**: the photo is
@@ -39,11 +40,18 @@ def model() -> ClipScorer:
     return _model
 
 
-def chart(scores: dict[str, float] | None) -> pd.DataFrame:
-    """Bar-chart data: one row per class description, score in percent."""
+STAGE1, STAGE2 = "1: field check", "2: field type"
+
+
+def chart(a: Assessment | None) -> pd.DataFrame:
+    """Bar-chart data in percent: the two stage-1 group sums, then the four stage-2 classes
+    (zero when stage 1 rejected the photo, since stage 2 does not run)."""
+    s1 = [a.field_prob, a.nonfield_prob] if a else [0.0, 0.0]
+    s2 = [(a.scores or {}).get(k, 0.0) if a else 0.0 for k, _ in CLASSES]
     return pd.DataFrame({
-        "class": [p for _, p in CLASSES],
-        "score (%)": [round(100 * (scores or {}).get(k, 0.0), 1) for k, _ in CLASSES],
+        "class": ["outdoor farm field", "not a field", *(p for _, p in CLASSES)],
+        "score (%)": [round(100 * v, 1) for v in s1 + s2],
+        "stage": [STAGE1] * 2 + [STAGE2] * len(CLASSES),
     })
 
 
@@ -55,7 +63,7 @@ def check(image: Image.Image | None) -> tuple[str, pd.DataFrame]:
     if fmt and fmt not in ALLOWED_FORMATS:
         return f"Please upload a JPG or PNG photo (got {fmt}).", chart(None)
     a = assess(image.convert("RGB"), model())
-    return a.message, chart(a.scores)
+    return a.message, chart(a)
 
 
 with gr.Blocks(title="Photo check (demo)", delete_cache=(120, 300)) as demo:
@@ -68,8 +76,8 @@ with gr.Blocks(title="Photo check (demo)", delete_cache=(120, 300)) as demo:
             btn = gr.Button("Check photo", variant="primary")
         with gr.Column():
             verdict = gr.Markdown()
-            bars = gr.BarPlot(chart(None), x="class", y="score (%)", y_lim=[0, 100],
-                              sort=None, title="Zero-shot class scores",
+            bars = gr.BarPlot(chart(None), x="class", y="score (%)", color="stage",
+                              y_lim=[0, 100], sort=None, title="Zero-shot scores",
                               x_title="", y_title="score (%)")
     btn.click(check, inp, [verdict, bars])
     inp.upload(check, inp, [verdict, bars])

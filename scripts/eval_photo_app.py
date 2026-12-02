@@ -5,7 +5,8 @@ burnt, stubble, ploughed, green, not_field. Then run (needs photo_app/requiremen
 
     python scripts/eval_photo_app.py
 
-Prints accuracy, the confusion matrix (rows = true class, columns = predicted) and the
+Prints accuracy, the confusion matrix (rows = true class, columns = predicted;
+predicted not_field = stage 1 said "can't assess") and the
 likelihood band per true class. With no labelled photos it prints a note and does nothing.
 Photos in photo_app/eval/ are git-ignored; nothing is written.
 """
@@ -19,10 +20,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "photo_app"))
 
-from scoring import KEYS, assess  # noqa: E402
+from scoring import KEYS as CLASS_KEYS  # noqa: E402
+from scoring import NOT_FIELD, assess  # noqa: E402
 
 IMAGE_EXT = {".jpg", ".jpeg", ".png"}
 BANDS = ["Low", "Medium", "High", "-"]
+KEYS = [*CLASS_KEYS, NOT_FIELD]  # eval folders; not_field = stage-1 rejection
 
 
 def find_photos(eval_dir: Path) -> list[tuple[Path, str]]:

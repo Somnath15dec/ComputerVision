@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { --ember: #E8693C; --ink: #f3f1ee; --muted: #a9b1bd; --sky0: #070b17; --sky1: #141a33; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: var(--sky0); overflow: hidden; }
+body { font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+       color: var(--ink); -webkit-font-smoothing: antialiased; }
+.hero { position: relative; height: 100vh; min-height: 560px; overflow: hidden; border-radius: 18px;
+        background: radial-gradient(120% 80% at 70% 0%, #1d2550 0%, var(--sky1) 38%, var(--sky0) 100%); }
+
+/* ---------- copy ---------- */
+.copy { position: relative; z-index: 3; max-width: 980px; padding: 64px 56px 0; }
+.kicker { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .14em;
+          text-transform: uppercase; color: var(--ember); font-weight: 700; }
+.kicker i { width: 8px; height: 8px; border-radius: 50%; background: var(--ember);
+            box-shadow: 0 0 12px var(--ember); animation: pulse 2.4s ease-in-out infinite; }
+h1 { margin-top: 14px; font-size: clamp(30px, 5.2vw, 62px); line-height: 1.04; font-weight: 800;
+     letter-spacing: -.02em; }
+h1 span { color: var(--ember); }
+.pitch { margin-top: 16px; max-width: 720px; font-size: clamp(16px, 1.9vw, 21px); line-height: 1.45;
+         color: #d6dae1; }
+.pitch b { color: var(--ink); }
+.stats { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 28px; }
+.stat { min-width: 210px; padding: 14px 18px; border-radius: 14px; background: rgba(255,255,255,.045);
+        border: 1px solid rgba(255,255,255,.10); backdrop-filter: blur(4px);
+        opacity: 0; animation: rise .8s ease-out forwards; }
+.stat:nth-child(2) { animation-delay: .15s; }
+.stat .v { font-size: clamp(28px, 3.4vw, 40px); font-weight: 800; font-variant-numeric: tabular-nums;
+           letter-spacing: -.01em; }
+.stat .v small { font-size: .5em; font-weight: 600; color: var(--muted); margin-left: 4px; }
+.stat .l { margin-top: 2px; font-size: 13px; color: var(--muted); }
+.stat.area .v { color: var(--ember); }
+.stat.fire .v { color: #7fb3ff; }
+.disc { margin-top: 18px; font-size: 12.5px; color: var(--muted); letter-spacing: .02em; }
+.disc b { color: #e9c7b9; font-weight: 600; }
+
+/* ---------- clock card ---------- */
+.clock { position: absolute; z-index: 3; right: 48px; bottom: 300px; width: 236px; padding: 14px 16px;
+         border-radius: 16px; background: rgba(8,12,26,.6); border: 1px solid rgba(255,255,255,.10);
+         display: flex; align-items: center; gap: 14px; }
+.clock svg { flex: 0 0 64px; width: 64px; height: 64px; }
+.clock .t { position: relative; height: 50px; flex: 1; }
+.clock .t > div { position: absolute; inset: 0; }
+.clock .d { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.clock .c { font-size: 11.5px; color: var(--muted); line-height: 1.25; }
+.t1 { animation: t1 8s linear infinite; }
+.t2 { opacity: 0; animation: t2 8s linear infinite; }
+.t2 .d { color: var(--ember); }
+.hand-h { animation: handh 8s ease-in-out infinite; transform-origin: 0 0; }
+.hand-m { animation: handm 8s ease-in-out infinite; transform-origin: 0 0; }
+
+/* ---------- scene ---------- */
+.scene { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 58%; }
+.scene svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; overflow: visible; }
+.dusk { opacity: 0; animation: dusk 8s ease-in-out infinite; }
+.star { animation: twinkle 3s ease-in-out infinite; }
+.sun { animation: sun 8s ease-in-out infinite; }
+.sat { animation: sat 8s linear infinite; }
+.beam { animation: beam 8s linear infinite; }
+.f .g { opacity: 0; animation: gold 8s ease-in-out infinite; animation-delay: calc(var(--i) * 40ms); }
+.f .b { opacity: 0; animation: burn 8s ease-in-out infinite; animation-delay: calc(var(--i) * 50ms); }
+.ember { opacity: 0; animation: ember 8s ease-out infinite; transform-box: fill-box; }
+.smoke { opacity: 0; animation: smoke 8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+
+/* ---------- scroll cue ---------- */
+.cue { position: absolute; z-index: 4; left: 50%; bottom: 18px; transform: translateX(-50%);
+       font-size: 13px; letter-spacing: .06em; color: #e7e3dd; background: rgba(8,12,26,.55);
+       border: 1px solid rgba(255,255,255,.14); padding: 8px 16px; border-radius: 999px;
+       cursor: pointer; animation: bounce 1.8s ease-in-out infinite; user-select: none; }
+.cue:hover { border-color: var(--ember); }
+
+/* ---------- keyframes (transform / opacity only) ---------- */
+@keyframes pulse   { 50% { opacity: .35; } }
+@keyframes rise    { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes bounce  { 0%,100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 7px); } }
+@keyframes twinkle { 50% { opacity: .25; } }
+@keyframes sat     { 0% { transform: translateX(-180px); opacity: 1; } 32% { transform: translateX(1380px); opacity: 1; }
+                     33%,100% { transform: translateX(1380px); opacity: 0; } }
+@keyframes beam    { 0%,3% { opacity: 0; } 8%,26% { opacity: 1; } 31%,100% { opacity: 0; } }
+@keyframes t1      { 0%,38% { opacity: 1; } 44%,94% { opacity: 0; } 99%,100% { opacity: 1; } }
+@keyframes t2      { 0%,38% { opacity: 0; } 44%,94% { opacity: 1; } 99%,100% { opacity: 0; } }
+@keyframes handh   { 0%,36% { transform: rotate(45deg); } 52%,93% { transform: rotate(150deg); } 100% { transform: rotate(405deg); } }
+@keyframes handm   { 0%,36% { transform: rotate(180deg); } 52%,93% { transform: rotate(1440deg); } 100% { transform: rotate(1620deg); } }
+@keyframes dusk    { 0%,34% { opacity: 0; } 56%,90% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes sun     { 0%,34% { transform: translateY(0); } 70%,92% { transform: translateY(120px); } 100% { transform: translateY(0); } }
+@keyframes gold    { 0%,40% { opacity: 0; } 49%,92% { opacity: 1; } 99%,100% { opacity: 0; } }
+@keyframes burn    { 0%,57% { opacity: 0; } 67%,92% { opacity: 1; } 99%,100% { opacity: 0; } }
+@keyframes ember   { 0%,62% { opacity: 0; transform: translate(0, 0); }
+                     66% { opacity: 1; } 84% { opacity: 0; transform: translate(var(--dx), -70px); } 100% { opacity: 0; } }
+@keyframes smoke   { 0%,62% { opacity: 0; transform: translate(0, 0) scale(.6); }
+                     74% { opacity: .55; } 96% { opacity: 0; transform: translate(70px, -120px) scale(1.7); } 100% { opacity: 0; } }
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 760px) {
+  .hero { border-radius: 14px; }
+  .copy { padding: 34px 22px 0; }
+  .stats { gap: 10px; margin-top: 20px; }
+  .stat { min-width: 0; flex: 1 1 140px; padding: 11px 13px; }
+  .stat .l { font-size: 12px; }
+  .clock { position: relative; right: auto; bottom: auto; margin: 16px 22px 0; width: auto; max-width: 260px; }
+  .scene { height: 36%; }
+  .cue { bottom: 12px; font-size: 12px; }
+}
+
+/* ---------- reduced motion: one static frame (17:00, fields burnt, satellite gone) ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .stat { opacity: 1; }
+  .sat, .beam, .ember, .t1 { opacity: 0; }
+  .t2, .dusk, .f .g, .f .b { opacity: 1; }
+  .smoke { opacity: .4; }
+  .hand-h { transform: rotate(150deg); }
+  .hand-m { transform: rotate(0deg); }
+  .sun { transform: translateY(120px); }
+}
+</style>
+</head>
+<body>
+<section class="hero" role="banner" aria-label="Stubble Burn-Area Audit: Sangrur 2025">
+
+  <div class="copy">
+    <div class="kicker"><i></i>Open satellite audit · Punjab, Oct–Nov 2025</div>
+    <h1>Stubble Burn-Area Audit: <span>Sangrur 2025</span></h1>
+    <p class="pitch"><b>Fire counts fell 90%. Did burning?</b> An open satellite audit of what official counts miss.</p>
+    <div class="stats">
+      <div class="stat area"><div class="v"><span class="num" data-target="__BURNT_HA__">0</span><small>ha</small></div>
+        <div class="l">candidate burnt area (unvalidated estimate)</div></div>
+      <div class="stat fire"><div class="v"><span class="num" data-target="__HOTSPOTS__">0</span></div>
+        <div class="l">VIIRS hotspots in the same season</div></div>
+    </div>
+    <p class="disc"><b>Research prototype</b> · unvalidated estimates · not for enforcement</p>
+  </div>
+
+  <div class="clock" aria-hidden="true">
+    <svg viewBox="-40 -40 80 80">
+      <circle r="36" fill="rgba(255,255,255,.04)" stroke="rgba(255,255,255,.35)" stroke-width="2"/>
+      <g stroke="rgba(255,255,255,.5)" stroke-width="2">
+        <line y1="-36" y2="-30"/><line x1="36" x2="30"/><line y1="36" y2="30"/><line x1="-36" x2="-30"/>
+      </g>
+      <g class="hand-h"><line y2="-19" stroke="#f3f1ee" stroke-width="4" stroke-linecap="round"/></g>
+      <g class="hand-m"><line y2="-28" stroke="#E8693C" stroke-width="2.5" stroke-linecap="round"/></g>
+      <circle r="3.5" fill="#f3f1ee"/>
+    </svg>
+    <div class="t">
+      <div class="t1"><div class="d">13:30</div><div class="c">satellite overpass</div></div>
+      <div class="t2"><div class="d">17:00</div><div class="c">fires lit after the overpass</div></div>
+    </div>
+  </div>
+
+  <div class="scene" aria-hidden="true">
+    <svg id="scene" viewBox="0 0 1200 400" preserveAspectRatio="xMidYMax meet">
+      <defs>
+        <linearGradient id="duskg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#3b1d3a" stop-opacity="0"/>
+          <stop offset=".65" stop-color="#b8502c" stop-opacity=".45"/>
+          <stop offset="1" stop-color="#E8693C" stop-opacity=".7"/>
+        </linearGradient>
+        <radialGradient id="sung"><stop offset="0" stop-color="#ffd27a"/><stop offset=".55" stop-color="#ff9a4d"/>
+          <stop offset="1" stop-color="#ff9a4d" stop-opacity="0"/></radialGradient>
+        <radialGradient id="smokeg"><stop offset="0" stop-color="#9aa0a8" stop-opacity=".85"/>
+          <stop offset="1" stop-color="#9aa0a8" stop-opacity="0"/></radialGradient>
+        <linearGradient id="beamg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#9cc4ff" stop-opacity=".55"/><stop offset="1" stop-color="#9cc4ff" stop-opacity=".05"/>
+        </linearGradient>
+        <linearGradient id="groundg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#141826"/><stop offset="1" stop-color="#07090f"/>
+        </linearGradient>
+      </defs>
+
+      <rect class="dusk" x="-1200" y="-400" width="3600" height="710" fill="url(#duskg)"/>
+      <g fill="#fff">
+        <circle class="star" cx="140" cy="40" r="1.6"/><circle class="star" cx="420" cy="18" r="1.2" style="animation-delay:.7s"/>
+        <circle class="star" cx="760" cy="52" r="1.4" style="animation-delay:1.4s"/><circle class="star" cx="1060" cy="30" r="1.2" style="animation-delay:2.1s"/>
+        <circle class="star" cx="600" cy="96" r="1" style="animation-delay:.3s"/><circle class="star" cx="300" cy="120" r="1" style="animation-delay:1.9s"/>
+      </g>
+      <g class="sun"><circle cx="980" cy="210" r="70" fill="url(#sung)" opacity=".55"/><circle cx="980" cy="210" r="24" fill="#ffc86b"/></g>
+
+      <!-- satellite + swath -->
+      <g class="sat">
+        <polygon class="beam" points="0,86 -110,300 110,300" fill="url(#beamg)"/>
+        <g transform="translate(0,70)">
+          <rect x="-48" y="-7" width="34" height="14" rx="2" fill="#3b6fd8" stroke="#9cc4ff" stroke-width="1"/>
+          <rect x="14" y="-7" width="34" height="14" rx="2" fill="#3b6fd8" stroke="#9cc4ff" stroke-width="1"/>
+          <line x1="-14" x2="14" stroke="#c9d3e3" stroke-width="2"/>
+          <rect x="-10" y="-11" width="20" height="22" rx="3" fill="#dfe5ee"/>
+          <circle cy="14" r="3" fill="#E8693C"/>
+        </g>
+      </g>
+
+      <!-- ground and fields -->
+      <rect x="-1200" y="296" width="3600" height="400" fill="url(#groundg)"/>
+      <line x1="-1200" x2="2400" y1="296" y2="296" stroke="rgba(255,255,255,.12)"/>
+      <g id="fields"></g>
+      <g id="fx"></g>
+    </svg>
+  </div>
+
+  <div class="cue" id="cue" role="button" tabindex="0">Scroll to explore ↓</div>
+</section>
+
+<script>
+(function () {
+  var NS = "http://www.w3.org/2000/svg";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  // two rows of fields in light perspective: green -> golden (harvest) -> charcoal (burnt)
+  var fields = document.getElementById("fields"), fx = document.getElementById("fx");
+  var rows = [{y0: 304, y1: 340, n: 9, x0: 90, x1: 1110, inset: 6},
+              {y0: 348, y1: 398, n: 8, x0: 20, x1: 1180, inset: 9}];
+  var i = 0;
+  rows.forEach(function (r) {
+    var w = (r.x1 - r.x0) / r.n;
+    for (var k = 0; k < r.n; k++) {
+      var a = r.x0 + k * w + 4, b = a + w - 8;
+      var pts = (a + r.inset) + "," + r.y0 + " " + (b - r.inset) + "," + r.y0 + " " + b + "," + r.y1 + " " + a + "," + r.y1;
+      var g = el("g", {"class": "f", style: "--i:" + i}, fields);
+      el("polygon", {points: pts, fill: (k + r.n) % 2 ? "#2f8f4e" : "#3aa35b"}, g);
+      el("polygon", {"class": "g", points: pts, fill: (k + r.n) % 2 ? "#c9a227" : "#dbb43a"}, g);
+      el("polygon", {"class": "b", points: pts, fill: (k + r.n) % 2 ? "#26272b" : "#1d1e22"}, g);
+      // furrow lines (fade with the green -> gold change, cheap texture)
+      for (var s = 1; s < 3; s++) {
+        var yy = r.y0 + (r.y1 - r.y0) * s / 3;
+        el("line", {x1: a + 6, x2: b - 6, y1: yy, y2: yy, stroke: "rgba(0,0,0,.18)", "stroke-width": 1}, g);
+      }
+      i++;
+    }
+  });
+
+  // embers and smoke over a few fields, after the satellite has passed
+  var spots = [170, 330, 520, 690, 860, 1030];
+  spots.forEach(function (x, j) {
+    for (var e = 0; e < 3; e++) {
+      el("circle", {"class": "ember", cx: x + (e - 1) * 14, cy: 330 + (j % 2) * 30, r: 2.2 - e * .4,
+                    fill: e === 1 ? "#ffb35c" : "#E8693C",
+                    style: "--dx:" + ((e - 1) * 18 + 10) + "px;animation-delay:" + (j * 0.12 + e * 0.18).toFixed(2) + "s"}, fx);
+    }
+    el("ellipse", {"class": "smoke", cx: x, cy: 300 + (j % 2) * 26, rx: 46, ry: 26, fill: "url(#smokeg)",
+                   style: "animation-delay:" + (j * 0.15).toFixed(2) + "s"}, fx);
+  });
+
+  // narrow screens: zoom the scene onto its centre so it stays readable
+  var svg = document.getElementById("scene");
+  function fit() { svg.setAttribute("viewBox", window.innerWidth < 640 ? "230 40 740 360" : "0 0 1200 400"); }
+  fit(); window.addEventListener("resize", fit);
+
+  // count-up counters (values come from deploy/data via the page)
+  var nums = document.querySelectorAll(".num");
+  function fmt(v) { return Math.round(v).toLocaleString("en-US"); }
+  nums.forEach(function (n) {
+    var target = parseFloat(n.getAttribute("data-target")) || 0;
+    if (reduce) { n.textContent = fmt(target); return; }
+    var t0 = null, dur = 1800;
+    function step(ts) {
+      if (t0 === null) t0 = ts;
+      var p = Math.min(1, (ts - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      n.textContent = fmt(target * e);
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  });
+
+  // scroll cue: scroll the Streamlit page past the hero (best effort; iframe may be sandboxed)
+  function go() {
+    try {
+      var f = window.frameElement, doc = window.parent.document;
+      var y = f.getBoundingClientRect().bottom - 8;
+      var node = f.parentElement;
+      while (node && node !== doc.body) {
+        var o = window.parent.getComputedStyle(node).overflowY;
+        if ((o === "auto" || o === "scroll") && node.scrollHeight > node.clientHeight) {
+          node.scrollBy({top: y, behavior: reduce ? "auto" : "smooth"}); return;
+        }
+        node = node.parentElement;
+      }
+      window.parent.scrollBy({top: y, behavior: reduce ? "auto" : "smooth"});
+    } catch (err) { /* cross-origin: the cue stays a visual hint */ }
+  }
+  var cue = document.getElementById("cue");
+  cue.addEventListener("click", go);
+  cue.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } });
+})();
+</script>
+</body>
+</html>

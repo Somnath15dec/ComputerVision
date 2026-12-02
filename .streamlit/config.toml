@@ -1,0 +1,11 @@
+# Dashboard theme (Streamlit Community Cloud reads this from the repository root).
+[theme]
+base = "dark"
+primaryColor = "#E8693C"
+backgroundColor = "#0B0F1A"
+secondaryBackgroundColor = "#151B2B"
+textColor = "#ECEAE6"
+font = "sans serif"
+
+[client]
+toolbarMode = "viewer"

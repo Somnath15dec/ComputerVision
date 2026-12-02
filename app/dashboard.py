@@ -14,8 +14,11 @@ import altair as alt
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
+import streamlit.components.v1 as components
 
-DATA = Path(__file__).resolve().parent.parent / "deploy" / "data"
+APP = Path(__file__).resolve().parent
+DATA = APP.parent / "deploy" / "data"
+HERO_HEIGHT = 760
 AREA = "M2.1 candidate burnt area (unvalidated estimate)"
 DISCLAIMER = ("**Research prototype.** Burnt areas are unvalidated satellite estimates for "
               "decision support only. They are not evidence that any person or field burned "
@@ -42,6 +45,40 @@ def load_csv(name: str) -> pd.DataFrame:
     return pd.read_csv(DATA / name)
 
 
+CSS = """
+<style>
+.block-container { padding-top: 1.6rem; padding-bottom: 3rem; }
+h1, h2, h3 { letter-spacing: -0.01em; }
+h2, h3 { margin-top: 1.4rem; padding-left: 0.6rem; border-left: 3px solid #E8693C; }
+[data-testid="stMetric"] {
+  background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 12px; padding: 0.9rem 1.1rem; animation: sbFade 0.6s ease-out both; }
+[data-testid="stColumn"]:nth-child(2) [data-testid="stMetric"] { animation-delay: 0.08s; }
+[data-testid="stColumn"]:nth-child(3) [data-testid="stMetric"] { animation-delay: 0.16s; }
+[data-testid="stMetricValue"] { font-weight: 700; }
+[data-testid="stMetricLabel"], [data-testid="stMetricLabel"] * {
+  white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+[data-testid="stDeckGlJsonChart"], [data-testid="stDeckGlJsonChart"] > div,
+[data-testid="stDeckGlJsonChart"] canvas {
+  border-radius: 14px; overflow: hidden; }
+[data-testid="stDeckGlJsonChart"] { border: 1px solid rgba(255,255,255,0.10); }
+[data-testid="stDataFrame"], [data-testid="stImage"] img { border-radius: 10px; }
+[data-testid="stIFrame"], iframe[title="st.iframe"] { border-radius: 18px; }
+[data-testid="stSidebar"] { border-right: 1px solid rgba(255,255,255,0.06); }
+@keyframes sbFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { [data-testid="stMetric"] { animation: none; } }
+</style>
+"""
+st.markdown(CSS, unsafe_allow_html=True)
+
+
+@st.cache_data
+def hero_html(burnt_ha: float, hotspots: int) -> str:
+    """Landing hero (app/hero.html) with its counters filled from deploy/data."""
+    html = (APP / "hero.html").read_text("utf-8")
+    return html.replace("__BURNT_HA__", f"{burnt_ha:.0f}").replace("__HOTSPOTS__", str(hotspots))
+
+
 summary = load_json("summary.json")
 m5 = summary["m5lite"]
 weekly = load_csv("weekly.csv")
@@ -57,6 +94,8 @@ st.sidebar.caption("Sangrur district, Punjab · 1 Oct - 30 Nov 2025 · Sentinel-
 # ------------------------------------------------------------------------------------ map
 def map_page() -> None:
     """Map page: week slider, metrics, pydeck layers and the per-cell table."""
+    components.html(hero_html(m5["season_burnt_ha"], m5["season_hotspots"]),
+                    height=HERO_HEIGHT)
     st.title("Stubble burn-area audit: Sangrur 2025")
     opts = ["All season", *weeks]
     sel = st.select_slider("Week (week of first clear burnt view / hotspot date, IST)", opts,
@@ -82,7 +121,7 @@ def map_page() -> None:
                    "views mean wider burn-date windows and less certain estimates.")
 
     layers = [pdk.Layer("GeoJsonLayer", load_json("aoi.geojson"), stroked=True, filled=False,
-                        get_line_color=[60, 60, 60], line_width_min_pixels=1.5)]
+                        get_line_color=[200, 205, 215], line_width_min_pixels=1.5)]
     if show_poly:
         poly = load_json("m21_polygons_top.geojson")
         feats = [f for f in poly["features"] if f["properties"]["week"] in wsel]
@@ -175,7 +214,7 @@ def weekly_page() -> None:
     hrs = m5["hotspot_ist_hour_counts"]
     h = pd.DataFrame({"hour": list(range(24))})
     h["hotspots"] = h.hour.map(lambda x: hrs.get(str(x), 0))
-    st.altair_chart(alt.Chart(h).mark_bar(color="#2c3e50").encode(
+    st.altair_chart(alt.Chart(h).mark_bar(color="#8fa3b8").encode(
         x=alt.X("hour:O", title="acquisition hour (IST)"),
         y=alt.Y("hotspots:Q", title="VIIRS hotspots")).properties(height=240), width="stretch")
     n_mid = sum(v for k, v in hrs.items() if 12 <= int(k) <= 14)

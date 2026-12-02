@@ -73,7 +73,18 @@ time for the afternoon passes over Punjab. A fire that is lit and burns out betw
 is not detected. A 2025 study by the Space Applications Centre of ISRO, using geostationary
 observations, reported that peak fire activity over north-west India moved from about 13:30~IST
 in 2020 to about 17:00~IST in 2024~\cite{singh2025}. If burning has shifted away from overpass
-times, falling hotspot counts need not mean less burning.
+times, falling hotspot counts need not mean an equally large fall in burning.
+
+Two official and independent figures from the 2025 season make this concrete. On 1~December 2025
+the Ministry of Environment, Forest and Climate Change (MoEFCC) told Parliament that Punjab
+recorded 5{,}114 and Haryana 662 farm-fire incidents between 15~September and 30~November 2025,
+about 90\,\% fewer than in 2022~\cite{moefcc2025}. A week later, the iFOREST
+\emph{Stubble Burning Status Report 2025}~\cite{iforest2025} found that official fire counts had
+fallen by more than 90\,\% since 2021 while burnt area mapped from Sentinel-2 had fallen by only
+about 25--35\,\%, and that more than 90\,\% of large fires in Punjab in 2024 and 2025 occurred
+after 15:00, after the polar-orbiting overpasses. Burnt area did fall, so the evidence does not say
+that burning increased; it says that counts overstate the decline, and that the size of the
+overstatement can only be measured with an area-based product.
 
 A burnt field, however, stays visibly dark and spectrally distinct for days after the fire,
 independent of the hour at which it was lit. Burnt-area mapping from optical imagery is therefore
@@ -94,7 +105,7 @@ standard pre-season dNBR baseline measures harvest rather than burning in this s
 harvest-aware detection rule with per-candidate burn-date windows and quality bands; an honest
 validation study that reports labeller unreliability alongside the results; a spatially
 cross-validated comparison of the rule with learned field classifiers, including a transferred
-Sentinel-2 foundation model; and a district-level comparison with VIIRS hotspots by cell, week and
+Sentinel-2 foundation model; and an open, reproducible district-level comparison with VIIRS hotspots by cell, week and
 hour of day. All numbers in this paper come from
 the project's generated reports; none is taken from other sources unless cited.
 
@@ -126,6 +137,15 @@ Sentinel-2 using the Mid-Infrared Burn Index (MIRBI)~\cite{nrsc2023}.
 MIRBI~\cite{trigg2001} combines the two short-wave infrared bands,
 $\mathrm{MIRBI}=10\,\rho_{\mathrm{SWIR2}}-9.8\,\rho_{\mathrm{SWIR1}}+2$, and was proposed for
 burnt savannah. We did not obtain NRSC's per-field maps and use no NRSC figure in our results.
+
+\textbf{Counts versus burnt area.} The iFOREST status report~\cite{iforest2025} mapped
+Kharif burnt area for Punjab and Haryana from Sentinel-2 at state level and set it against the
+official active-fire counts, using 15-minute geostationary observations for the timing of large
+fires. It recommended that CREAMS (IARI), which runs the national monitoring protocol, publish
+burnt-area data alongside fire counts. Our study asks the same question at a finer scale: one
+district on a 10~m grid and 5~km cells, with open code and data, explicit burn-date windows and a
+blind validation sample whose labeller agreement is reported, so the uncertainty of the area
+estimate is stated rather than assumed away. We use no iFOREST figure in our results.
 
 \textbf{Active fire products.} The VIIRS 375~m active-fire product~\cite{schroeder2014} is
 distributed through NASA FIRMS~\cite{firms}. It records thermal anomalies at overpass time; it
@@ -646,6 +666,15 @@ doi: 10.18520/cs/v129/i10/921-923.
 burnt area progression over Punjab \& Haryana, Kharif 2023,'' NRSC Science Story, Hyderabad,
 India, 2023. [Online]. Available:
 \url{https://www.nrsc.gov.in/nrscnew/assets/img/sciencestory/3_Science_Story_Stubble_burning_Pun_Har_2023.pdf}
+
+\bibitem{iforest2025} International Forum for Environment, Sustainability and Technology
+(iFOREST), ``Stubble burning status report 2025,'' New Delhi, India, 8~Dec. 2025.
+
+\bibitem{moefcc2025} Ministry of Environment, Forest and Climate Change, Government of India,
+reply in the Lok Sabha on paddy-stubble fire incidents in Punjab and Haryana, 1~Dec. 2025.
+Reported in ``As told to Parliament (December 1, 2025),'' \emph{Down To Earth}. [Online].
+Available:
+\url{https://www.downtoearth.org.in/environment/as-told-to-parliament-december-1-2025-90-reduction-in-punjab-haryana-paddy-stubble-fires-says-centre}
 
 \bibitem{trigg2001} S. Trigg and S. Flasse, ``An evaluation of different bi-spectral spaces for
 discriminating burned shrub-savannah,'' \emph{Int. J. Remote Sens.}, vol.~22, no.~13,

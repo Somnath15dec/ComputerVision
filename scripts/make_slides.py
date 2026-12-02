@@ -148,6 +148,26 @@ stat(s, Inches(7.8), Inches(3.5), "13:30 → 17:00", "reported shift of peak bur
 stat(s, Inches(7.8), Inches(5.2), "No enforcement", "no contact, no fines, no personal data; "
      "every polygon pending field verification", BLUE, Inches(4.9))
 
+# 2b motivation: counts vs burnt area (2025) -----------------------------------------------
+s = new("Counts overstate the decline: 2025 evidence", "Motivation")
+bullets(s, Inches(0.6), Inches(1.7), Inches(6.6), Inches(4.9), [
+    "MoEFCC to Parliament (1 Dec 2025): Punjab 5,114 and Haryana 662 farm-fire incidents, "
+    "15 Sep – 30 Nov 2025, about 90% fewer than in 2022.",
+    "iFOREST Stubble Burning Status Report 2025 (8 Dec 2025): fire counts down >90% since "
+    "2021, but Sentinel-2 burnt area down only 25–35%; >90% of large Punjab fires after 3 pm.",
+    "iFOREST recommends that CREAMS publish burnt-area data alongside fire counts.",
+    "Burning did fall. The point is that counts overstate how much, and only an area "
+    "measurement can size the gap.",
+    "iFOREST mapped burnt area at state level. This project: an open, reproducible "
+    "district-scale audit (10 m, 5 km cells) that reports its uncertainty.",
+], 17)
+stat(s, Inches(7.8), Inches(1.8), "> 90%", "fall in official fire counts since 2021 "
+     "(iFOREST 2025)", ACCENT, Inches(4.9))
+stat(s, Inches(7.8), Inches(3.5), "25–35%", "fall in Sentinel-2 burnt area over the same "
+     "period (iFOREST 2025)", INK, Inches(4.9))
+stat(s, Inches(7.8), Inches(5.2), "5,114 + 662", "Punjab + Haryana fire incidents, 2025 "
+     "season (MoEFCC, 1 Dec 2025)", BLUE, Inches(4.9))
+
 # 3 data ------------------------------------------------------------------------------------
 s = new("Study area and open data", "Data")
 pic(s, "weekly_composites.jpg", Inches(0.6), Inches(1.5), h=Inches(5.3))

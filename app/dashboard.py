@@ -176,11 +176,16 @@ st.sidebar.caption("Sangrur district, Punjab · 1 Oct - 30 Nov 2025 · Sentinel-
 # ------------------------------------------------------------------------------------ map
 def map_page() -> None:
     """Map page: loader, hero, week slider, metrics, pydeck layers and the per-cell table."""
-    # The placeholder always exists (an empty element takes no space), so the elements below keep
-    # their positions on reruns; the loader is drawn only until the session's first map is ready.
+    # Loader, for the session's first map only. The placeholder always exists (an empty element
+    # takes no space), so the elements below keep their positions on reruns. After the script has
+    # sent the map, the browser still downloads and draws it (~15 s on the hosted app), so the
+    # loader hides itself once the deck.gl canvas exists (CSS in app/loader.html) and the
+    # placeholder is emptied on the session's next run.
     placeholder = st.empty()
     status = None
-    if not st.session_state.get("map_ready"):
+    if st.session_state.get("map_ready"):
+        placeholder.empty()
+    else:
         with placeholder.container():
             st.markdown(loader_html(), unsafe_allow_html=True)
             status = st.empty()
@@ -222,7 +227,6 @@ def map_page() -> None:
     loader_step(status, LOADER_STEPS[2])
     st.pydeck_chart(build_deck(tuple(wsel), show_poly, show_pts, show_fire, show_lab),
                     height=620)
-    placeholder.empty()
     st.session_state["map_ready"] = True
     pm = summary["polygons"]
     st.caption(

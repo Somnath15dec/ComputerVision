@@ -47,7 +47,10 @@ def test_loader_steps_and_removal_in_map_page():
     for step in ("Loading burn-area estimates…", "Loading VIIRS hotspots…", "Drawing the map…"):
         assert step in src
     assert src.index("placeholder = st.empty()") < src.index("components.html(hero_html(")
-    assert src.index("st.pydeck_chart(") < src.index("placeholder.empty()")
+    assert "placeholder.empty()" in src
+    # the loader hides itself once the map canvas exists in the browser
+    html = (ROOT / "app" / "loader.html").read_text("utf-8")
+    assert 'body:has([data-testid="stDeckGlJsonChart"] canvas)' in html
 
 
 def test_compact_deck_same_spec_as_pydeck():

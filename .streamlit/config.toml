@@ -9,3 +9,7 @@ font = "sans serif"
 
 [client]
 toolbarMode = "viewer"
+
+[server]
+# The map spec is ~7 MB of JSON; permessage-deflate sends it as ~1.3 MB.
+enableWebsocketCompression = true

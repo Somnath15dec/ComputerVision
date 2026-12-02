@@ -27,7 +27,7 @@ import geopandas as gpd
 import pandas as pd
 
 from stubble.config import Config
-from stubble.m5lite import week_of
+from stubble.m5lite import dashboard_figures, week_of
 
 POLY_BUDGET_MB = 8.0  # browser payload for the polygon layer
 
@@ -111,6 +111,7 @@ def build(cfg: Config, out: Path) -> dict[str, Any]:
     for f, d in figs.items():
         if (d / f).exists():
             shutil.copy(d / f, out / "figures" / f)
+    dashboard_figures(cfg, out / "figures")  # cell maps + scatter in the dashboard palette
 
     m5s = json.loads((m5 / "summary.json").read_text("utf-8"))
     r2 = json.loads(cfg.path("labels", "m3_review_r2_report.json").read_text("utf-8"))

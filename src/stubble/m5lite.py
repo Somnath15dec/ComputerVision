@@ -235,3 +235,79 @@ def _figures(cfg: Config, wk: pd.DataFrame, cell: gpd.GeoDataFrame,
     return out
 
 
+
+
+# Dashboard palette B "Harvest earth" (app/dashboard.py, .streamlit/config.toml)
+_DASH = {"card": "#FFFFFF", "border": "#E4DCCB", "text": "#2B2A26", "muted": "#6E6A60",
+         "burn": "#C4532B", "gold": "#D9A441", "green": "#5E8B3A", "dark": "#3B3A36"}
+
+
+def dashboard_figures(cfg: Config, out_dir: Path) -> list[Path]:
+    """Redraw the per-cell maps and scatter for the dashboard in its light palette, from the
+    saved M5-lite outputs (same data as the report figures; only the colours differ)."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LinearSegmentedColormap
+
+    d = _DASH
+    src = cfg.path("outputs", "m5lite")
+    cell = gpd.read_file(src / "grid_season.geojson")
+    summary = json.loads((src / "summary.json").read_text("utf-8"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rc = {"figure.facecolor": d["card"], "axes.facecolor": d["card"], "text.color": d["text"],
+          "axes.labelcolor": d["text"], "axes.edgecolor": "#CFC6B3", "xtick.color": d["muted"],
+          "ytick.color": d["muted"], "axes.titlecolor": d["text"], "font.size": 9}
+    area_cm = LinearSegmentedColormap.from_list(
+        "area", ["#FBF3DF", "#E6BC5C", d["gold"], d["burn"], "#5A2311"])
+    hs_cm = LinearSegmentedColormap.from_list("hs", ["#F4EFE4", "#B5AD9C", d["dark"]])
+    gap_cm = LinearSegmentedColormap.from_list(  # burn = fewer hotspots than area share
+        "gap", ["#8D3A1E", d["burn"], "#EBC2AE", "#F7F3EA", "#C9C4B8", "#8A857A", d["dark"]])
+    out = []
+    with plt.rc_context(rc):
+        fig, axs = plt.subplots(1, 3, figsize=(14, 4.8))
+        for ax, col, title, cmap in ((axs[0], "burnt_ha", "M2.1 burnt area (ha)", area_cm),
+                                     (axs[1], "hotspots", "VIIRS hotspots", hs_cm),
+                                     (axs[2], "share_gap", "hotspot share - area share",
+                                      gap_cm)):
+            kw = {}
+            if col == "share_gap":
+                m = float(np.nanmax(np.abs(cell[col]))) or 1.0
+                kw = {"vmin": -m, "vmax": m}
+            cell.plot(column=col, cmap=cmap, legend=True, ax=ax, edgecolor=d["border"],
+                      linewidth=0.4, **kw)
+            ax.set_title(title, fontsize=10)
+            ax.set_axis_off()
+            cb = ax.get_figure().axes[-1]  # the colorbar geopandas just added
+            cb.tick_params(colors=d["muted"])
+            for sp in cb.spines.values():
+                sp.set_edgecolor("#CFC6B3")
+        fig.suptitle("Per 5 km cell, 1 Oct - 30 Nov 2025 (red = fewer hotspots than the cell's "
+                     "share of estimated burnt area)", fontsize=10)
+        fig.tight_layout()
+        p = out_dir / "grid_maps.png"
+        fig.savefig(p, dpi=110)
+        plt.close(fig)
+        out.append(p)
+
+        fig, ax = plt.subplots(figsize=(5.5, 4.5))
+        for reg, col in (("west", d["gold"]), ("east", d["green"])):
+            x = cell[cell.region == reg]
+            ax.scatter(x.burnt_ha, x.hotspots, s=18, color=col, alpha=0.9, label=reg,
+                       edgecolors=d["dark"], linewidths=0.4)
+        ax.set_xlabel("M2.1 burnt area per cell (ha)")
+        ax.set_ylabel("VIIRS hotspots per cell")
+        ax.set_title(f"Per cell (Spearman {summary['cell_spearman_burnt_vs_hotspots']})",
+                     fontsize=10)
+        ax.grid(color=d["border"], linewidth=0.6)
+        ax.set_axisbelow(True)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+        ax.legend(frameon=False, fontsize=8)
+        fig.tight_layout()
+        p = out_dir / "cell_scatter.png"
+        fig.savefig(p, dpi=130)
+        plt.close(fig)
+        out.append(p)
+    return out

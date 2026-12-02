@@ -38,7 +38,7 @@ def test_loader_small_pure_css_svg():
     assert len(html.encode("utf-8")) < 10_000
     assert "<script" not in html.lower()
     assert set(re.findall(r"https?://[^\s\"')]+", html)) <= {"http://www.w3.org/2000/svg"}
-    assert "prefers-reduced-motion" in html and "#E8693C" in html
+    assert "prefers-reduced-motion" in html and "#C4532B" in html  # palette B burn accent
     assert "\n\n" not in html  # a blank line would end the HTML block in st.markdown
 
 

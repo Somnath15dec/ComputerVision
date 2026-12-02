@@ -1,10 +1,16 @@
 # Dashboard theme (Streamlit Community Cloud reads this from the repository root).
 [theme]
-base = "dark"
-primaryColor = "#E8693C"
-backgroundColor = "#0B0F1A"
-secondaryBackgroundColor = "#151B2B"
-textColor = "#ECEAE6"
+# Palette B "Harvest earth" (light). Burn #C4532B is the accent for fills (white text on it is
+# 4.55:1); small burn-coloured text uses the darker #A8461F (5.33:1 on the background).
+base = "light"
+primaryColor = "#C4532B"
+backgroundColor = "#F7F3EA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#2B2A26"
+borderColor = "#E4DCCB"
+dataframeBorderColor = "#E4DCCB"
+linkColor = "#A8461F"
+chartCategoricalColors = ["#C4532B", "#3B3A36", "#5E8B3A", "#D9A441"]
 font = "sans serif"
 
 [client]

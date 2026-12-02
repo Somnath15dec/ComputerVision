@@ -28,10 +28,22 @@ DISCLAIMER = ("**Research prototype.** Burnt areas are unvalidated satellite est
               "decision support only. They are not evidence that any person or field burned "
               "residue, and must not be used for enforcement, fines or contacting anyone. "
               "Every candidate has status `pending_field_verification`. No personal data.")
-WEEK_COLORS = {  # w00..w08, light to dark (sequential, colour-blind safe)
-    "w00": [255, 237, 160], "w01": [254, 217, 118], "w02": [254, 178, 76],
-    "w03": [253, 141, 60], "w04": [252, 78, 42], "w05": [227, 26, 28], "w06": [189, 0, 38],
-    "w07": [128, 0, 38], "w08": [77, 0, 75]}
+# Palette B "Harvest earth" (light theme; .streamlit/config.toml, app/hero.html, app/loader.html)
+BG, CARD, BORDER = "#F7F3EA", "#FFFFFF", "#E4DCCB"
+TEXT, MUTED, DARK = "#2B2A26", "#6E6A60", "#3B3A36"
+BURN, BURN_TEXT, GOLD, GREEN = "#C4532B", "#A8461F", "#D9A441", "#5E8B3A"  # BURN_TEXT: AA on BG
+WEEK_COLORS = {  # w00..w08, harvest gold -> burn -> deep sienna (sequential, OKLab, light to dark)
+    "w00": [230, 188, 92], "w01": [224, 176, 79], "w02": [217, 164, 65], "w03": [208, 125, 54],
+    "w04": [196, 83, 43], "w05": [168, 70, 36], "w06": [141, 58, 30], "w07": [115, 46, 23],
+    "w08": [90, 35, 17]}
+WEEK_TEXT_DARK = ("w00", "w01", "w02", "w03")  # chip labels: dark text >= 4.56:1, white >= 4.55:1
+
+
+def rgb(hex_color: str, alpha: int | None = None) -> list[int]:
+    """'#RRGGBB' -> [r, g, b] (or [r, g, b, a]) for pydeck."""
+    c = [int(hex_color[i:i + 2], 16) for i in (1, 3, 5)]
+    return c if alpha is None else [*c, alpha]
+
 
 st.set_page_config(page_title="Stubble burn-area audit: Sangrur 2025", layout="wide",
                    page_icon=":fire:", initial_sidebar_state="collapsed")
@@ -91,12 +103,12 @@ def build_deck(wsel: tuple[str, ...], show_poly: bool, show_pts: bool, show_fire
                show_lab: bool) -> CompactDeck:
     """The map for one week selection and layer choice, serialised once (shared, read-only)."""
     layers = [pdk.Layer("GeoJsonLayer", load_json("aoi.geojson"), stroked=True, filled=False,
-                        get_line_color=[200, 205, 215], line_width_min_pixels=1.5)]
+                        get_line_color=rgb(DARK, 200), line_width_min_pixels=1.5)]
     if show_poly:
         feats = [f for f in polygons() if f["properties"]["week"] in wsel]
         layers.append(pdk.Layer(
             "GeoJsonLayer", {"type": "FeatureCollection", "features": feats}, pickable=True,
-            stroked=False, filled=True, get_fill_color="properties.color", opacity=0.75))
+            stroked=False, filled=True, get_fill_color="properties.color", opacity=0.85))
     if show_pts:
         p = load_csv("m21_centroids.csv")
         p = p[p.week.isin(wsel)].copy()
@@ -108,22 +120,27 @@ def build_deck(wsel: tuple[str, ...], show_poly: bool, show_pts: bool, show_fire
         ff = [f for f in hotspots() if f["properties"].get("week") in wsel]
         layers.append(pdk.Layer(
             "GeoJsonLayer", {"type": "FeatureCollection", "features": ff}, pickable=True,
-            get_fill_color=[30, 136, 229, 230], get_line_color=[255, 255, 255],
+            get_fill_color=rgb(DARK, 235), get_line_color=rgb(CARD),
             point_radius_min_pixels=4, get_point_radius=180, line_width_min_pixels=1))
     if show_lab:
         lab = load_json("labelled_sample.geojson")
-        cmap = {"burnt": [0, 0, 0], "not_burnt": [0, 158, 115], "unsure": [150, 150, 150]}
+        # all in crop green: burnt = filled, not burnt = hollow ring, unsure = pale fill
+        cmap = {"burnt": (rgb(GREEN), rgb(CARD)), "not_burnt": (rgb(CARD), rgb(GREEN)),
+                "unsure": (rgb("#CFDDC2"), rgb(GREEN))}
         for f in lab["features"]:
-            f["properties"]["color"] = cmap.get(f["properties"]["label"], [150, 150, 150])
+            fill, line = cmap.get(f["properties"]["label"], cmap["unsure"])
+            f["properties"]["color"], f["properties"]["line"] = fill, line
         layers.append(pdk.Layer("GeoJsonLayer", lab, pickable=True,
                                 get_fill_color="properties.color", point_radius_min_pixels=5,
-                                get_point_radius=150, get_line_color=[255, 255, 255],
-                                line_width_min_pixels=1))
+                                get_point_radius=150, get_line_color="properties.line",
+                                line_width_min_pixels=2))
     tip = {"html": "<b>{field_id}{sample_id}</b> {week}<br/>area {area_ha} ha · detected "
                    "{detected_window}<br/>{status}<br/>hotspot {acq_date_ist} {acq_time_ist} "
                    "{sensor}<br/>label {label} {burn_first_seen}",
-           "style": {"fontSize": "12px"}}
-    deck = CompactDeck(layers=layers, map_style=None, tooltip=tip,
+           "style": {"fontSize": "12px", "backgroundColor": CARD, "color": TEXT,
+                     "border": f"1px solid {BORDER}", "borderRadius": "8px"}}
+    deck = CompactDeck(layers=layers, map_provider="carto", map_style=pdk.map_styles.CARTO_LIGHT,
+                       tooltip=tip,
                        initial_view_state=pdk.ViewState(latitude=30.14, longitude=75.88,
                                                         zoom=9.2))
     deck.to_json()  # serialise now, inside the cache
@@ -160,19 +177,21 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main {
 .block-container { padding-top: 4.2rem; padding-bottom: 4rem; }
 .sb-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 1000001; height: 48px;
   display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px;
-  background: rgba(11,15,26,0.78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 14px; }
-.sb-brand { font-weight: 700; color: #ECEAE6; white-space: nowrap; overflow: hidden;
+  background: rgba(247,243,234,0.9);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid #E4DCCB; font-size: 14px; }
+.sb-brand { font-weight: 700; color: #2B2A26; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; min-width: 0; }
 .sb-brand::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 9px;
-  border-radius: 50%; background: #E8693C; box-shadow: 0 0 10px #E8693C; vertical-align: 1px; }
-.sb-sub { color: #a9b1bd; font-weight: 500; }
+  border-radius: 50%; background: #C4532B; box-shadow: 0 0 8px rgba(196,83,43,0.55);
+  vertical-align: 1px; }
+.sb-sub { color: #6E6A60; font-weight: 500; }
 .sb-short { display: none; }
 .sb-links { display: flex; align-items: center; flex: 0 0 auto; white-space: nowrap; }
-.sb-links a { display: block; line-height: 48px; padding: 0 9px; color: #d6dae1 !important;
+.sb-links a { display: block; line-height: 48px; padding: 0 9px; color: #3B3A36 !important;
   text-decoration: none !important; }
-.sb-links a:hover, .sb-links a:focus-visible { color: #E8693C !important; }
-.sb-sep { color: rgba(255,255,255,0.28); }
+.sb-links a:hover, .sb-links a:focus-visible { color: #A8461F !important; }
+.sb-sep { color: #6E6A60; }
 .sb-anchor, h2[id] { scroll-margin-top: 64px; }
 @media (max-width: 640px) {
   .sb-nav { padding: 0 8px 0 12px; gap: 6px; font-size: 13px; }
@@ -186,14 +205,14 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main {
 .st-key-sec-intro, .st-key-sec-map, .st-key-sec-trends, .st-key-sec-method {
   animation: sbFade 0.7s ease-out both; }
 .st-key-sec-map, .st-key-sec-trends, .st-key-sec-method {
-  margin-top: 3.5rem; padding-top: 2.5rem; border-top: 1px solid rgba(255,255,255,0.08); }
+  margin-top: 3.5rem; padding-top: 2.5rem; border-top: 1px solid #E4DCCB; }
 .st-key-sec-map { animation-delay: 0.1s; } .st-key-sec-trends { animation-delay: 0.2s; }
 .st-key-sec-method { animation-delay: 0.3s; }
 h1, h2, h3 { letter-spacing: -0.01em; }
-h2 { padding-left: 0.75rem; border-left: 4px solid #E8693C; }
-h3 { margin-top: 1.4rem; padding-left: 0.6rem; border-left: 3px solid #E8693C; }
+h2 { padding-left: 0.75rem; border-left: 4px solid #C4532B; }
+h3 { margin-top: 1.4rem; padding-left: 0.6rem; border-left: 3px solid #D9A441; }
 [data-testid="stMetric"] {
-  background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.10);
+  background: #FFFFFF; border: 1px solid #E4DCCB; box-shadow: 0 1px 2px rgba(59,58,54,0.05);
   border-radius: 12px; padding: 0.9rem 1.1rem; animation: sbFade 0.6s ease-out both; }
 [data-testid="stColumn"]:nth-child(2) [data-testid="stMetric"] { animation-delay: 0.08s; }
 [data-testid="stColumn"]:nth-child(3) [data-testid="stMetric"] { animation-delay: 0.16s; }
@@ -203,7 +222,10 @@ h3 { margin-top: 1.4rem; padding-left: 0.6rem; border-left: 3px solid #E8693C; }
 [data-testid="stDeckGlJsonChart"], [data-testid="stDeckGlJsonChart"] > div,
 [data-testid="stDeckGlJsonChart"] canvas {
   border-radius: 14px; overflow: hidden; }
-[data-testid="stDeckGlJsonChart"] { border: 1px solid rgba(255,255,255,0.10); }
+[data-testid="stDeckGlJsonChart"] { border: 1px solid #E4DCCB; }
+/* burn as small text is 4.11:1 on the background (fails AA): the slider value uses #A8461F */
+[data-testid="stSliderThumbValue"], [data-testid="stSliderThumbValue"] * {
+  color: #A8461F !important; }
 [data-testid="stDataFrame"], [data-testid="stImage"] img { border-radius: 10px; }
 [data-testid="stIFrame"], iframe[title="st.iframe"] { border-radius: 18px; }
 @keyframes sbFade { from { opacity: 0; transform: translateY(6px); }
@@ -295,13 +317,13 @@ def map_section() -> None:
         f"Polygons: {AREA}, coloured by week (light = early October, dark = late November). "
         f"For speed the map draws the {pm['n_shown']:,} largest polygons (>= "
         f"{pm['min_area_ha_shown']} ha, {pm['ha_shown']:,.0f} ha, simplified 10 m); the points "
-        f"layer shows all {pm['n_total_in_season']:,} in-season candidates. Blue dots: VIIRS "
-        "375 m active-fire detections. Labelled sample: black = labelled burnt, green = not "
-        "burnt, grey = unsure (one labeller; see Method & limitations).")
+        f"layer shows all {pm['n_total_in_season']:,} in-season candidates. Dark dots: VIIRS "
+        "375 m active-fire detections. Labelled sample (green): filled = labelled burnt, hollow "
+        "= not burnt, pale = unsure (one labeller; see Method & limitations).")
     st.markdown("**Colour key (week):** " + " ".join(
         f"<span style='background:rgb({c[0]},{c[1]},{c[2]});padding:1px 6px;border-radius:3px;"
-        f"color:{'#000' if i < 5 else '#fff'}'>{w}</span>"
-        for i, (w, c) in enumerate(WEEK_COLORS.items())), unsafe_allow_html=True)
+        f"color:{TEXT if w in WEEK_TEXT_DARK else CARD}'>{w}</span>"
+        for w, c in WEEK_COLORS.items()), unsafe_allow_html=True)
 
     st.subheader("Per 5 km cell")
     rows = []
@@ -317,6 +339,15 @@ def map_section() -> None:
 
 
 # --------------------------------------------------------------------------------- trends
+def themed(chart):
+    """Palette B on an Altair chart: transparent on the light page, AA axis text, soft grid."""
+    return (chart.configure(background="transparent", font="sans-serif")
+            .configure_view(stroke=None)
+            .configure_axis(labelColor=MUTED, titleColor=TEXT, labelFontSize=12, titleFontSize=12,
+                            titleFontWeight=600, gridColor=BORDER, domainColor="#CFC6B3",
+                            tickColor="#CFC6B3"))
+
+
 def trends_section() -> None:
     """#trends (former Weekly comparison page): area vs hotspot chart, IST-hour chart, grid
     maps."""
@@ -328,15 +359,16 @@ def trends_section() -> None:
     w = weekly.copy()
     w["label"] = w.week.map(week_label)
     base = alt.Chart(w).encode(x=alt.X("label:N", sort=None, title="week (season calendar)"))
-    bars = base.mark_bar(color="#c0392b", opacity=0.85).encode(
+    bars = base.mark_bar(color=BURN, opacity=0.9).encode(
         y=alt.Y("burnt_ha:Q", title=f"{AREA}, ha"),
         tooltip=["label", alt.Tooltip("burnt_ha:Q", format=",.0f"), "hotspots"])
-    line = base.mark_line(color="#1e88e5", point=True, strokeWidth=2.5).encode(
-        y=alt.Y("hotspots:Q", title="VIIRS hotspot detections (blue line)"))
-    st.altair_chart(alt.layer(bars, line).resolve_scale(y="independent").properties(height=380),
-                    width="stretch")
+    line = base.mark_line(color=DARK, point=alt.OverlayMarkDef(color=DARK, size=40),
+                          strokeWidth=2.5).encode(
+        y=alt.Y("hotspots:Q", title="VIIRS hotspot detections (dark line)"))
+    st.altair_chart(themed(alt.layer(bars, line).resolve_scale(y="independent")
+                           .properties(height=380)), width="stretch")
     st.caption(f"Red bars: {AREA}, by week of the first clear Sentinel-2 view showing the burn "
-               "(the burn happened up to the burn-date window earlier). Blue line: NASA FIRMS "
+               "(the burn happened up to the burn-date window earlier). Dark line: NASA FIRMS "
                "VIIRS S-NPP + NOAA-20 detections in the district, by IST date. Hotspots peak in "
                "w04, the area estimate in w05: the 28 Oct scene was 1.4 % clear and the 30 Oct "
                "scene was excluded, so late-October burns are first seen in November.")
@@ -347,9 +379,9 @@ def trends_section() -> None:
     hrs = m5["hotspot_ist_hour_counts"]
     h = pd.DataFrame({"hour": list(range(24))})
     h["hotspots"] = h.hour.map(lambda x: hrs.get(str(x), 0))
-    st.altair_chart(alt.Chart(h).mark_bar(color="#8fa3b8").encode(
+    st.altair_chart(themed(alt.Chart(h).mark_bar(color=DARK).encode(
         x=alt.X("hour:O", title="acquisition hour (IST)"),
-        y=alt.Y("hotspots:Q", title="VIIRS hotspots")).properties(height=240), width="stretch")
+        y=alt.Y("hotspots:Q", title="VIIRS hotspots")).properties(height=240)), width="stretch")
     n_mid = sum(v for k, v in hrs.items() if 12 <= int(k) <= 14)
     st.caption(
         f"{n_mid} of {m5['season_hotspots']} detections were acquired 12:00-14:59 IST, the rest "

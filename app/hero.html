@@ -269,10 +269,13 @@ h1 span { color: var(--ember); }
     requestAnimationFrame(step);
   });
 
-  // scroll cue: scroll the Streamlit page past the hero (best effort; iframe may be sandboxed)
+  // scroll cue: scroll the Streamlit page to the #map section (best effort; iframe may be
+  // sandboxed); falls back to scrolling just past the hero
   function go() {
     try {
       var f = window.frameElement, doc = window.parent.document;
+      var target = doc.getElementById("map");
+      if (target) { target.scrollIntoView({behavior: reduce ? "auto" : "smooth", block: "start"}); return; }
       var y = f.getBoundingClientRect().bottom - 8;
       var node = f.parentElement;
       while (node && node !== doc.body) {

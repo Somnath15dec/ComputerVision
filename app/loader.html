@@ -19,7 +19,7 @@
 .sbl-st::before{content:"";display:inline-block;width:7px;height:7px;margin-right:8px;border-radius:50%;background:#E8693C;box-shadow:0 0 8px #E8693C;vertical-align:1px}
 @media (max-width:480px){.sbl{padding:12px 10px 10px}.sbl svg{max-width:240px}.sbl-st{font-size:13px}}
 @media (prefers-reduced-motion:reduce){.sbl *,.sbl-st::before{animation:none!important}.sbl .beam{display:none}.sbl .f rect:nth-child(4n){fill:#d9b44a}.sbl .f rect:nth-child(5n){fill:#E8693C}}
-body:has([data-testid="stDeckGlJsonChart"] canvas) [data-testid="stElementContainer"]:has(.sbl){display:none}
+body:has([data-testid="stDeckGlJsonChart"] canvas) [data-testid="stElementContainer"]:is(:has(.sbl),:has(.sbl-st)){display:none}
 @supports not selector(:has(*)){.sbl,.sbl-st{display:none}}
 </style>
 <div class="sbl" aria-hidden="true">

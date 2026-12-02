@@ -270,11 +270,12 @@ IDs, dates, parameters and code version.
 
 ## Dashboard (deployment)
 `app/dashboard.py` is a Streamlit app that reads only `deploy/data/` (about 13 MB, rebuilt with
-`stubble deploy-data` after `stubble m5lite`). Pages: **Map** (week slider; layers for the
+`stubble deploy-data` after `stubble m5lite`). One scrolling page with a sticky top bar
+linking its sections: **#intro** (loader, hero), **#map** (week slider; layers for the
 largest candidate polygons coloured by week, all candidates as points, VIIRS hotspots and the
-labelled sample), **Weekly comparison** (area vs hotspots per week, hotspots by IST hour, grid
-maps, west/east table) and **Method & limitations** (full disclaimer, method, validation
-numbers, ethics). Every chart and map labels the area "M2.1 candidate burnt area (unvalidated
+labelled sample; an `st.fragment`, so the slider reruns only this section), **#trends** (area vs
+hotspots per week, hotspots by IST hour, grid maps, west/east table) and **#method** (full
+disclaimer, method, validation numbers, M4 note, ethics). Every chart and map labels the area "M2.1 candidate burnt area (unvalidated
 estimate)". Dependencies are pinned in `requirements-app.txt` (identical copy in
 `app/requirements.txt`, which Streamlit Community Cloud reads next to the entry point).
 

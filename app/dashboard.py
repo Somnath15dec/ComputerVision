@@ -1,5 +1,8 @@
 """Stubble Burn-Area Audit, Sangrur 2025: public dashboard (research prototype).
 
+One scrolling page, sections #intro (loader, hero), #map, #trends and #method, reached from a
+sticky top bar. Only the map section reruns when its widgets change (``st.fragment``).
+
 Reads only ``deploy/data/`` (precomputed by ``stubble deploy-data``). Weeks are always the
 season weeks of each polygon's first clear burnt view (``detect_date``): w00 = 1-5 Oct, then
 7-day weeks from 6 Oct (w08 = 24-30 Nov).
@@ -31,7 +34,7 @@ WEEK_COLORS = {  # w00..w08, light to dark (sequential, colour-blind safe)
     "w07": [128, 0, 38], "w08": [77, 0, 75]}
 
 st.set_page_config(page_title="Stubble burn-area audit: Sangrur 2025", layout="wide",
-                   page_icon=":fire:")
+                   page_icon=":fire:", initial_sidebar_state="collapsed")
 
 
 @st.cache_data(show_spinner=False)
@@ -47,6 +50,12 @@ def load_csv(name: str) -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner=False)
+def load_text(name: str) -> str:
+    """Read a text file from deploy/data (cached)."""
+    return (DATA / name).read_text("utf-8")
+
+
+@st.cache_data(show_spinner=False)
 def load_bytes(name: str) -> bytes:
     """Read a binary file (figure) from deploy/data (cached)."""
     return (DATA / name).read_bytes()
@@ -54,7 +63,7 @@ def load_bytes(name: str) -> bytes:
 
 @st.cache_data(show_spinner=False)
 def base_data() -> tuple[dict, pd.DataFrame, dict[str, str]]:
-    """summary.json, weekly.csv and the week labels used by every page."""
+    """summary.json, weekly.csv and the week labels used by every section."""
     weekly = load_csv("weekly.csv")
     week_label = {r.week: f"{r.week} ({pd.Timestamp(r.start):%d %b}-{pd.Timestamp(r.end):%d %b})"
                   for r in weekly.itertuples()}
@@ -65,7 +74,7 @@ def base_data() -> tuple[dict, pd.DataFrame, dict[str, str]]:
 def polygons() -> list[dict]:
     """Largest M2.1 candidate polygons with their week colour. Shared and read-only: the file is
     7.9 MB, so it is parsed once per process instead of copied out of st.cache_data each rerun."""
-    feats = json.loads((DATA / "m21_polygons_top.geojson").read_text("utf-8"))["features"]
+    feats = json.loads(load_text("m21_polygons_top.geojson"))["features"]
     for f in feats:
         f["properties"]["color"] = WEEK_COLORS[f["properties"]["week"]]
     return feats
@@ -74,7 +83,7 @@ def polygons() -> list[dict]:
 @st.cache_resource(show_spinner=False)
 def hotspots() -> list[dict]:
     """FIRMS VIIRS hotspot features (shared, read-only)."""
-    return json.loads((DATA / "firms_hotspots.geojson").read_text("utf-8"))["features"]
+    return json.loads(load_text("firms_hotspots.geojson"))["features"]
 
 
 @st.cache_resource(show_spinner=False, max_entries=32)
@@ -123,7 +132,7 @@ def build_deck(wsel: tuple[str, ...], show_poly: bool, show_pts: bool, show_fire
 
 @st.cache_data(show_spinner=False)
 def loader_html() -> str:
-    """Map-page loader (app/loader.html, pure CSS/SVG) joined onto one line for st.markdown."""
+    """Map loader (app/loader.html, pure CSS/SVG) joined onto one line for st.markdown."""
     return "".join(line.strip() for line in (APP / "loader.html").read_text("utf-8").splitlines())
 
 
@@ -134,11 +143,55 @@ def loader_step(status, text: str) -> None:
                         unsafe_allow_html=True)
 
 
+SECTIONS = (("intro", "Intro"), ("map", "Map"), ("trends", "Trends"), ("method", "Method"))
+NAV = ('<nav class="sb-nav" aria-label="Sections"><span class="sb-brand">'
+       '<span class="sb-full">Stubble burn-area audit<span class="sb-sub"> · Sangrur 2025</span>'
+       '</span><span class="sb-short">Stubble audit</span></span><span class="sb-links">'
+       + '<span class="sb-sep" aria-hidden="true">·</span>'.join(
+           f'<a href="#{a}">{t}</a>' for a, t in SECTIONS) + "</span></nav>")
 CSS = """
 <style>
-.block-container { padding-top: 1.6rem; padding-bottom: 3rem; }
+/* one page: no sidebar, no page navigation, Streamlit's own header replaced by the top bar */
+[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
+[data-testid="stExpandSidebarButton"], [data-testid="stSidebarNav"],
+[data-testid="stHeader"] { display: none !important; }
+html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main {
+  scroll-behavior: smooth; }
+.block-container { padding-top: 4.2rem; padding-bottom: 4rem; }
+.sb-nav { position: fixed; top: 0; left: 0; right: 0; z-index: 1000001; height: 48px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px;
+  background: rgba(11,15,26,0.78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 14px; }
+.sb-brand { font-weight: 700; color: #ECEAE6; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; min-width: 0; }
+.sb-brand::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 9px;
+  border-radius: 50%; background: #E8693C; box-shadow: 0 0 10px #E8693C; vertical-align: 1px; }
+.sb-sub { color: #a9b1bd; font-weight: 500; }
+.sb-short { display: none; }
+.sb-links { display: flex; align-items: center; flex: 0 0 auto; white-space: nowrap; }
+.sb-links a { display: block; line-height: 48px; padding: 0 9px; color: #d6dae1 !important;
+  text-decoration: none !important; }
+.sb-links a:hover, .sb-links a:focus-visible { color: #E8693C !important; }
+.sb-sep { color: rgba(255,255,255,0.28); }
+.sb-anchor, h2[id] { scroll-margin-top: 64px; }
+@media (max-width: 640px) {
+  .sb-nav { padding: 0 8px 0 12px; gap: 6px; font-size: 13px; }
+  .sb-full { display: none; } .sb-short { display: inline; }
+  .sb-sep { display: none; }
+  .sb-links a { padding: 0 7px; }
+  h2 { font-size: 1.6rem !important; }
+  .block-container { padding-left: 0.9rem; padding-right: 0.9rem; }
+}
+/* sections: generous spacing, subtle divider, fade in on load (CSS only) */
+.st-key-sec-intro, .st-key-sec-map, .st-key-sec-trends, .st-key-sec-method {
+  animation: sbFade 0.7s ease-out both; }
+.st-key-sec-map, .st-key-sec-trends, .st-key-sec-method {
+  margin-top: 3.5rem; padding-top: 2.5rem; border-top: 1px solid rgba(255,255,255,0.08); }
+.st-key-sec-map { animation-delay: 0.1s; } .st-key-sec-trends { animation-delay: 0.2s; }
+.st-key-sec-method { animation-delay: 0.3s; }
 h1, h2, h3 { letter-spacing: -0.01em; }
-h2, h3 { margin-top: 1.4rem; padding-left: 0.6rem; border-left: 3px solid #E8693C; }
+h2 { padding-left: 0.75rem; border-left: 4px solid #E8693C; }
+h3 { margin-top: 1.4rem; padding-left: 0.6rem; border-left: 3px solid #E8693C; }
 [data-testid="stMetric"] {
   background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.10);
   border-radius: 12px; padding: 0.9rem 1.1rem; animation: sbFade 0.6s ease-out both; }
@@ -153,12 +206,15 @@ h2, h3 { margin-top: 1.4rem; padding-left: 0.6rem; border-left: 3px solid #E8693
 [data-testid="stDeckGlJsonChart"] { border: 1px solid rgba(255,255,255,0.10); }
 [data-testid="stDataFrame"], [data-testid="stImage"] img { border-radius: 10px; }
 [data-testid="stIFrame"], iframe[title="st.iframe"] { border-radius: 18px; }
-[data-testid="stSidebar"] { border-right: 1px solid rgba(255,255,255,0.06); }
-@keyframes sbFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { [data-testid="stMetric"] { animation: none; } }
+@keyframes sbFade { from { opacity: 0; transform: translateY(6px); }
+                    to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="stMetric"], [class*="st-key-sec-"] { animation: none; }
+  html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main {
+    scroll-behavior: auto; } }
 </style>
 """
-st.markdown(CSS, unsafe_allow_html=True)
+st.markdown(CSS + NAV, unsafe_allow_html=True)
 
 
 @st.cache_data(show_spinner=False)
@@ -168,19 +224,15 @@ def hero_html(burnt_ha: float, hotspots: int) -> str:
     return html.replace("__BURNT_HA__", f"{burnt_ha:.0f}").replace("__HOTSPOTS__", str(hotspots))
 
 
-page =st.sidebar.radio("Page", ["Map", "Weekly comparison", "Method & limitations"])
-st.sidebar.caption("Sangrur district, Punjab · 1 Oct - 30 Nov 2025 · Sentinel-2 / Sentinel-1 "
-                   "burnt-area estimate vs NASA FIRMS VIIRS hotspots.")
-
-
-# ------------------------------------------------------------------------------------ map
-def map_page() -> None:
-    """Map page: loader, hero, week slider, metrics, pydeck layers and the per-cell table."""
+# ---------------------------------------------------------------------------------- intro
+def intro_section():
+    """#intro: loader, then hero. Returns the loader's status line (None once the map is ready)."""
+    st.markdown('<div id="intro" class="sb-anchor"></div>', unsafe_allow_html=True)
     # Loader, for the session's first map only. The placeholder always exists (an empty element
     # takes no space), so the elements below keep their positions on reruns. After the script has
     # sent the map, the browser still downloads and draws it (~15 s on the hosted app), so the
     # loader hides itself once the deck.gl canvas exists (CSS in app/loader.html) and the
-    # placeholder is emptied on the session's next run.
+    # placeholder is emptied on the session's next full run.
     placeholder = st.empty()
     status = None
     if st.session_state.get("map_ready"):
@@ -190,12 +242,28 @@ def map_page() -> None:
             st.markdown(loader_html(), unsafe_allow_html=True)
             status = st.empty()
     loader_step(status, LOADER_STEPS[0])
-    summary, weekly, week_label = base_data()
-    m5 = summary["m5lite"]
-    weeks = weekly.week.tolist()
+    m5 = base_data()[0]["m5lite"]
     components.html(hero_html(m5["season_burnt_ha"], m5["season_hotspots"]),
                     height=HERO_HEIGHT)
-    st.title("Stubble burn-area audit: Sangrur 2025")
+    return status
+
+
+# ------------------------------------------------------------------------------------ map
+def map_data(status) -> None:
+    """Load the map's shared data before the map fragment runs, updating the loader. Done
+    outside the fragment: a fragment rerun may not write to the loader, which lives outside it."""
+    polygons()
+    loader_step(status, LOADER_STEPS[1])
+    hotspots()
+    loader_step(status, LOADER_STEPS[2])
+
+
+@st.fragment
+def map_section() -> None:
+    """#map: week slider, layer toggles, metrics, pydeck map and the per-cell table. A fragment,
+    so moving the slider or a toggle reruns only this function, not the whole page."""
+    summary, weekly, week_label = base_data()
+    weeks = weekly.week.tolist()
     opts = ["All season", *weeks]
     sel = st.select_slider("Week (week of first clear burnt view / hotspot date, IST)", opts,
                            value="All season",
@@ -219,12 +287,6 @@ def map_page() -> None:
                    "Sentinel-2 views of its M2.1 candidate polygons; median over cells. Fewer "
                    "views mean wider burn-date windows and less certain estimates.")
 
-    polygons()
-    if show_pts:
-        load_csv("m21_centroids.csv")
-    loader_step(status, LOADER_STEPS[1])
-    hotspots()
-    loader_step(status, LOADER_STEPS[2])
     st.pydeck_chart(build_deck(tuple(wsel), show_poly, show_pts, show_fire, show_lab),
                     height=620)
     st.session_state["map_ready"] = True
@@ -254,14 +316,15 @@ def map_page() -> None:
     st.dataframe(df, hide_index=True, width="stretch", height=300)
 
 
-# --------------------------------------------------------------------------------- weekly
-def weekly_page() -> None:
-    """Weekly comparison page: area vs hotspot chart, IST-hour chart, grid maps."""
-    import altair as alt  # only this page draws Altair charts; keeps it off the Map page's path
+# --------------------------------------------------------------------------------- trends
+def trends_section() -> None:
+    """#trends (former Weekly comparison page): area vs hotspot chart, IST-hour chart, grid
+    maps."""
+    import altair as alt  # imported after the map has been sent, off the map's path
 
     summary, weekly, week_label = base_data()
     m5 = summary["m5lite"]
-    st.title("Our burnt-area estimate vs FIRMS hotspots, per week")
+    st.header("Our burnt-area estimate vs FIRMS hotspots, per week", anchor="trends")
     w = weekly.copy()
     w["label"] = w.week.map(week_label)
     base = alt.Chart(w).encode(x=alt.X("label:N", sort=None, title="week (season calendar)"))
@@ -314,8 +377,9 @@ def weekly_page() -> None:
 
 
 # --------------------------------------------------------------------------------- method
-def method_page() -> None:
-    """Method & limitations page: disclaimer, method, validation numbers, ethics."""
+def method_section() -> None:
+    """#method (former Method & limitations page): disclaimer, method, validation numbers, M4,
+    ethics, wake-up note."""
     summary = base_data()[0]
     m5 = summary["m5lite"]
     lb = summary["labels"]
@@ -324,7 +388,7 @@ def method_page() -> None:
     d = ce.get("burnt_discordant", {})
     fc = lb["final_counts_first_pass"]
     br = lb["burnt_rate_by_source"]
-    st.title("Method & limitations")
+    st.header("Method & limitations", anchor="method")
     st.warning(DISCLAIMER, icon="⚠️")
     st.markdown(f"""
 ### Why burnt area?
@@ -407,5 +471,16 @@ derived from geometry; no owner names, phone numbers or land records are used.
                "hosting).")
 
 
-{"Map": map_page, "Weekly comparison": weekly_page,
- "Method & limitations": method_page}[page]()
+# ----------------------------------------------------------------------------------- page
+with st.container(key="sec-intro"):
+    loader_status = intro_section()
+with st.container(key="sec-map"):
+    st.header("Stubble burn-area audit: Sangrur 2025", anchor="map")
+    st.caption("Sangrur district, Punjab · 1 Oct - 30 Nov 2025 · Sentinel-2 / Sentinel-1 "
+               "burnt-area estimate vs NASA FIRMS VIIRS hotspots.")
+    map_data(loader_status)
+    map_section()
+with st.container(key="sec-trends"):
+    trends_section()
+with st.container(key="sec-method"):
+    method_section()

@@ -1,4 +1,4 @@
-"""Dashboard smoke tests: the hero stays small and self-contained, and every page renders."""
+"""Dashboard smoke tests: the hero stays small and self-contained, and the single page renders."""
 
 from __future__ import annotations
 
@@ -51,6 +51,7 @@ def test_loader_steps_and_removal_in_map_page():
     # the loader hides itself once the map canvas exists in the browser
     html = (ROOT / "app" / "loader.html").read_text("utf-8")
     assert 'body:has([data-testid="stDeckGlJsonChart"] canvas)' in html
+    assert ":has(.sbl-st)" in html  # its status line too (no full rerun clears it)
 
 
 def test_compact_deck_same_spec_as_pydeck():
@@ -82,22 +83,56 @@ def test_compact_deck_same_spec_as_pydeck():
     assert len(out) < len(ref) and deck.to_json() is out  # compact and memoised
 
 
-def test_method_page_wake_up_note():
+def _run_app():
     from streamlit.testing.v1 import AppTest
 
-    at = AppTest.from_file(str(ROOT / "app" / "dashboard.py"), default_timeout=60).run()
-    at.sidebar.radio[0].set_value("Method & limitations").run()
+    return AppTest.from_file(str(ROOT / "app" / "dashboard.py"), default_timeout=60).run()
+
+
+def test_single_page_sections_in_order():
+    pytest.importorskip("streamlit")
+    at = _run_app()
+    assert not at.exception
+    assert len(at.sidebar) == 0 or all(type(e).__name__ == "SpecialBlock" for e in at.sidebar)
+    assert [h.value for h in at.header] == [
+        "Stubble burn-area audit: Sangrur 2025",
+        "Our burnt-area estimate vs FIRMS hotspots, per week",
+        "Method & limitations"]
+    assert [h.proto.anchor for h in at.header] == ["map", "trends", "method"]
+    md = " ".join(m.value for m in at.markdown)
+    assert '<div id="intro"' in md
+    for anchor in ("#intro", "#map", "#trends", "#method"):  # sticky top bar links
+        assert f'href="{anchor}"' in md
+    assert "position: fixed" in md and "height: 48px" in md
+    text = md + " ".join(c.value for c in at.caption)
+    assert "unvalidated estimate" in text
+    assert "### M4: field-level classifiers" in md
     assert any("Streamlit's wake-up screen for ~1 minute (free hosting)" in c.value
                for c in at.caption)
 
 
-@pytest.mark.parametrize("page", ["Map", "Weekly comparison", "Method & limitations"])
-def test_pages_render(page):
-    pytest.importorskip("streamlit")
-    from streamlit.testing.v1 import AppTest
+def test_no_page_navigation_and_map_is_a_fragment():
+    src = (ROOT / "app" / "dashboard.py").read_text("utf-8")
+    assert "st.sidebar" not in src and "st.navigation" not in src
+    assert "@st.fragment\ndef map_section" in src
+    # section order on the page
+    order = [src.index(f'st.container(key="sec-{k}")')
+             for k in ("intro", "map", "trends", "method")]
+    assert order == sorted(order)
+    # loader and hero first, then the map
+    assert src.index("placeholder = st.empty()") < src.index("components.html(hero_html(")
 
-    at = AppTest.from_file(str(ROOT / "app" / "dashboard.py"), default_timeout=60).run()
-    at.sidebar.radio[0].set_value(page).run()
+
+def test_hero_cue_scrolls_to_map():
+    html = HERO.read_text("utf-8")
+    assert 'getElementById("map")' in html and "scrollIntoView" in html
+
+
+def test_week_slider_updates_metrics():
+    pytest.importorskip("streamlit")
+    at = _run_app()
+    season = at.metric[0].value
+    at.select_slider[0].set_value("w04").run()
     assert not at.exception
-    text = " ".join(m.value for m in at.markdown) + " ".join(c.value for c in at.caption)
-    assert "unvalidated estimate" in text
+    assert at.metric[0].value != season
+    assert len(at.header) == 3  # the rest of the page is still there
